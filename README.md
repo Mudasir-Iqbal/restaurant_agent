@@ -20,28 +20,26 @@ A restaurant chatbot MVP with a polished React interface, FastAPI backend, and M
 
 ```text
 restaurant_agent/
+├── .github/workflows/ci.yml
 ├── app/
-│   ├── api/
-│   │   └── routes.py
-│   ├── core/
-│   │   └── config.py
-│   ├── db/
-│   │   └── mongo.py
+│   ├── api/routes.py
+│   ├── core/config.py
+│   ├── db/mongo.py
 │   ├── services/
 │   │   ├── chat_service.py
 │   │   ├── llm_service.py
 │   │   └── menu_service.py
 │   └── main.py
-├── data/
-│   └── json/
-│       ├── Urban_Tandoor_Complete_Menu_Catalog.json
-│       └── Urban_Tandoor_Two_Branch_Inventory_Dataset.json
+├── data/json/
+│   ├── Urban_Tandoor_Complete_Menu_Catalog.json
+│   └── Urban_Tandoor_Two_Branch_Inventory_Dataset.json
 ├── frontend/
 │   ├── src/
 │   │   ├── lib/api.ts
 │   │   ├── App.tsx
 │   │   ├── main.tsx
-│   │   └── styles.css
+│   │   ├── styles.css
+│   │   └── vite-env.d.ts
 │   ├── package.json
 │   └── vite.config.ts
 ├── scripts/                 # Existing data and vector-pipeline utilities retained for later
