@@ -3,9 +3,12 @@ from datetime import datetime, timezone
 from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
 from app.services.llm_service import grounded_menu_answer
 
-YES = {"yes", "y", "haan", "han", "jee", "ji", "add it", "add kar do", "kar do"}
-NO = {"no", "n", "nahi", "nahin", "skip", "no thanks", "rehne do"}
+YES = {"yes", "y", "yeah", "yep", "yup", "haan", "han", "jee", "ji", "yes please", "haan please", "han please", "add it", "add kar do", "kar do"}
+NO = {"no", "n", "nope", "nahi", "nahin", "skip", "no thanks", "rehne do"}
 CONFIRM = {"confirm", "place order", "finalize", "confirm order", "order confirm", "haan place kar do", "done"}
+
+def _is_yes(value):
+    return value in YES or value.startswith(("yes ", "yeah ", "haan ", "han ", "jee "))
 
 def _cart_total(cart):
     return sum(line["unit_price_pkr"] * line["quantity"] for line in cart)
@@ -29,8 +32,17 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         "stage": "ordering", "suggested_item_id": None, "history": [],
     }
     branch = requested_branch if requested_branch in {"PECHS", "Gulshan-e-Iqbal"} else session.get("branch", "PECHS")
-    session["branch"] = branch
     cart = session.get("cart", [])
+    if branch != session.get("branch", branch):
+        retained = []
+        for line in cart:
+            menu_item = db["menu_items"].find_one({"_id": line["menu_item_id"], "is_orderable": True})
+            new_price = get_branch_price(menu_item, branch) if menu_item else None
+            if new_price is not None:
+                line["unit_price_pkr"] = new_price
+                retained.append(line)
+        cart = retained
+    session["branch"] = branch
     stage = session.get("stage", "ordering")
     reply = ""
 
@@ -42,6 +54,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             order = {"session_id": session_id, "branch": branch, "items": cart, "subtotal_pkr": total,
                      "status": "placed", "created_at": datetime.now(timezone.utc)}
             result = db["orders"].insert_one(order)
+            cart = []
             session["cart"] = []
             session["stage"] = "ordering"
             session["suggested_item_id"] = None
@@ -62,7 +75,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             else:
                 reply = "Raita and chaas aren't listed in the current menu at the moment. I can show you the available drinks instead."
 
-    elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and lower in YES:
+    elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and _is_yes(lower):
         suggested_id = session.get("suggested_item_id")
         suggested = db["menu_items"].find_one({"_id": suggested_id, "is_orderable": True}) if suggested_id else None
         if suggested:
@@ -94,7 +107,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         session["stage"] = "awaiting_confirmation"
         reply = "No problem. Would you like me to place your current order?"
 
-    elif stage == "awaiting_confirmation" and lower in YES:
+    elif stage == "awaiting_confirmation" and _is_yes(lower):
         reply = "Please confirm with 'confirm order' and I'll submit it."
 
     elif any(word in lower for word in ("menu", "what do you have", "show items", "kya available")):
