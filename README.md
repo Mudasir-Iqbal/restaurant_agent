@@ -8,7 +8,7 @@ A restaurant chatbot MVP with a polished React interface, FastAPI backend, and M
 
 - React + Vite customer-facing chatbot UI.
 - FastAPI endpoints for menu, chat sessions, and orders.
-- MongoDB collections: \`menu_items\`, \`chat_sessions\`, and \`orders\`.
+- MongoDB collections: `menu_items`, `chat_sessions`, and `orders`.
 - Menu seeding from the committed JSON catalog when the menu collection is empty.
 - Branch-aware availability and prices for PECHS and Gulshan-e-Iqbal.
 - Persistent chat history and cart.
@@ -18,7 +18,7 @@ A restaurant chatbot MVP with a polished React interface, FastAPI backend, and M
 
 ## Project structure
 
-\`\`\`text
+```text
 restaurant_agent/
 ├── app/
 │   ├── api/
@@ -47,90 +47,90 @@ restaurant_agent/
 ├── scripts/                 # Existing data and vector-pipeline utilities retained for later
 ├── .env.example
 └── requirements.txt
-\`\`\`
+```
 
 ## 1. Backend setup
 
 Python 3.11+ is recommended.
 
-\`\`\`bash
+```bash
 python -m venv .venv
 
 # Windows
-.venv\\Scripts\\activate
+.venv\Scripts\activate
 
 # macOS / Linux
 source .venv/bin/activate
 
 pip install -r requirements.txt
-\`\`\`
+```
 
 Copy the environment template:
 
-\`\`\`bash
+```bash
 # Windows
 copy .env.example .env
 
 # macOS / Linux
 cp .env.example .env
-\`\`\`
+```
 
-Set your MongoDB Atlas connection string in \`.env\`:
+Set your MongoDB Atlas connection string in `.env`:
 
-\`\`\`env
+```env
 MONGO_URI=mongodb+srv://<username>:<password>@<cluster>/?retryWrites=true&w=majority
 MONGO_DB=urban_tandoor
 FRONTEND_ORIGINS=http://localhost:5173
 GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_CHAT_MODEL=gemini-2.5-flash
-\`\`\`
+```
 
-Never commit \`.env\` or share database credentials in chat. In Atlas, create a database user with the minimum required permissions and allow the development machine's IP address.
+Never commit `.env` or share database credentials in chat. In Atlas, create a database user with the minimum required permissions and allow the development machine's IP address.
 
 Start the API from the repository root:
 
-\`\`\`bash
+```bash
 uvicorn app.main:app --reload --port 8000
-\`\`\`
+```
 
 API docs: http://localhost:8000/docs  
 Health: http://localhost:8000/api/health
 
-On startup, the backend checks MongoDB and seeds \`menu_items\` from the catalog JSON only when that collection is empty. It does not overwrite menu changes after the first seed.
+On startup, the backend checks MongoDB and seeds `menu_items` from the catalog JSON only when that collection is empty. It does not overwrite menu changes after the first seed.
 
 ## 2. Frontend setup
 
 Open a second terminal:
 
-\`\`\`bash
+```bash
 cd frontend
 npm install
-\`\`\`
+```
 
-Create \`frontend/.env\` from \`frontend/.env.example\` if the API is not running at the default URL.
+Create `frontend/.env` from `frontend/.env.example` if the API is not running at the default URL.
 
-\`\`\`bash
+```bash
 npm run dev
-\`\`\`
+```
 
 Open http://localhost:5173.
 
 Create a production build:
 
-\`\`\`bash
+```bash
 npm run build
-\`\`\`
+```
 
 ## 3. Chat and order flow
 
 1. Customer selects PECHS or Gulshan-e-Iqbal.
 2. The UI loads active menu items and branch-specific prices from MongoDB.
-3. Customer asks for a dish, for example: \`Chicken Biryani\`.
+3. Customer asks for a dish, for example: `Chicken Biryani`.
 4. The backend adds the matching orderable item to the persisted session cart.
 5. The waiter suggests a drink only if it exists and is orderable at that branch.
 6. Customer can accept or decline the suggestion.
-7. The waiter shows the current subtotal and waits for explicit \`confirm order\`.
-8. Only then is a document inserted into \`orders\`; the session cart is cleared.
+7. The waiter shows the current subtotal and waits for explicit `confirm order`.
+8. Only then is a document inserted into `orders`; the session cart is cleared.
 
 If a requested item such as raita or chaas is not in the active catalog, the assistant says so instead of inventing a product or price.
 
@@ -138,9 +138,9 @@ If a requested item such as raita or chaas is not in the active catalog, the ass
 
 | Collection | Purpose |
 |---|---|
-| \`menu_items\` | Active menu items, branch prices, orderable variants and availability |
-| \`chat_sessions\` | Session history, current cart, selected branch and conversation state |
-| \`orders\` | Confirmed customer orders, items, subtotal, branch and timestamp |
+| `menu_items` | Active menu items, branch prices, orderable variants and availability |
+| `chat_sessions` | Session history, current cart, selected branch and conversation state |
+| `orders` | Confirmed customer orders, items, subtotal, branch and timestamp |
 
 The current chatbot uses normal MongoDB queries for menu lookup and operational order data. Vector search / RAG is deliberately not part of this milestone. The existing vector-pipeline scripts are retained for a later phase and are not required to run the chatbot.
 
@@ -148,12 +148,12 @@ The current chatbot uses normal MongoDB queries for menu lookup and operational 
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | \`/api/health\` | MongoDB connectivity |
-| GET | \`/api/menu?branch=PECHS\` | Active menu for a branch |
-| POST | \`/api/chat\` | Send a message and receive the updated cart |
-| GET | \`/api/session/{session_id}\` | Restore persisted chat/cart |
-| POST | \`/api/session/{session_id}/reset\` | Clear a session cart and history |
-| GET | \`/api/orders\` | Recent confirmed orders |
+| GET | `/api/health` | MongoDB connectivity |
+| GET | `/api/menu?branch=PECHS` | Active menu for a branch |
+| POST | `/api/chat` | Send a message and receive the updated cart |
+| GET | `/api/session/{session_id}` | Restore persisted chat/cart |
+| POST | `/api/session/{session_id}/reset` | Clear a session cart and history |
+| GET | `/api/orders` | Recent confirmed orders |
 
 ## 6. Current limitations
 
