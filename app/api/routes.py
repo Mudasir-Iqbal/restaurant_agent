@@ -1,0 +1,72 @@
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from app.db.mongo import get_database
+from app.services.chat_service import handle_chat, get_session, reset_session
+from app.services.menu_service import get_branch_price
+
+router = APIRouter(prefix="/api")
+
+class ChatRequest(BaseModel):
+    session_id: str = Field(min_length=1, max_length=100)
+    message: str = Field(min_length=1, max_length=1000)
+    branch: str = "PECHS"
+
+@router.get("/health")
+def health():
+    from app.db.mongo import check_database
+    connected = check_database()
+    return {"status": "ok" if connected else "database_disconnected", "database": connected}
+
+@router.get("/menu")
+def menu(branch: str = "PECHS", category: str | None = None, q: str | None = None):
+    try:
+        db = get_database()
+        query = {"is_orderable": True}
+        if category:
+            query["category"] = {"$regex": category, "$options": "i"}
+        if q:
+            query["name"] = {"$regex": q, "$options": "i"}
+        items = list(db["menu_items"].find(query, {"_id": 1, "name": 1, "category": 1, "description": 1, "branches": 1, "variants": 1}))
+        response = []
+        for item in items:
+            price = get_branch_price(item, branch)
+            if price is not None:
+                response.append({"id": item["_id"], "name": item["name"], "category": item["category"],
+                                 "description": item.get("description", ""), "price_pkr": price, "available": True})
+        return {"branch": branch, "items": response}
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+
+@router.post("/chat")
+def chat(body: ChatRequest):
+    try:
+        return handle_chat(get_database(), body.session_id, body.message, body.branch)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    except Exception as exc:
+        raise HTTPException(500, "Chat processing failed: " + str(exc))
+
+@router.get("/session/{session_id}")
+def session_state(session_id: str):
+    try:
+        return get_session(get_database(), session_id)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+
+@router.post("/session/{session_id}/reset")
+def session_reset(session_id: str):
+    try:
+        return reset_session(get_database(), session_id)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+
+@router.get("/orders")
+def orders(limit: int = 20):
+    try:
+        db = get_database()
+        result = list(db["orders"].find().sort("created_at", -1).limit(min(max(limit, 1), 100)))
+        for order in result:
+            order["id"] = str(order.pop("_id"))
+        return {"orders": result}
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
