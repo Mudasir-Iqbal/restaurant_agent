@@ -1,0 +1,160 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowUp, Bot, ChefHat, CircleHelp, Clock3, Leaf, MessageCircle,
+  Plus, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Utensils, ChevronDown
+} from "lucide-react";
+import { CartLine, getHealth, getMenu, getSession, MenuItem, resetSession, sendMessage } from "./lib/api";
+
+type Message = { role: "assistant" | "user"; text: string; time: string };
+const starter: Message[] = [
+  { role: "assistant", text: "Assalam-o-alaikum! Welcome to Urban Tandoor. I'm your virtual waiter. Tell me what you're craving and I'll help you build a delicious order.", time: "Now" },
+];
+const money = (value: number) => "PKR " + value.toLocaleString("en-PK");
+
+function App() {
+  const [branch, setBranch] = useState("PECHS");
+  const [messages, setMessages] = useState<Message[]>(starter);
+  const [input, setInput] = useState("");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [subtotal, setSubtotal] = useState(0);
+  const [menu, setMenu] = useState<MenuItem[]>([]);
+  const [dbReady, setDbReady] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [sessionId] = useState(() => {
+    const key = "urban-tandoor-session";
+    const existing = localStorage.getItem(key);
+    if (existing) return existing;
+    const created = crypto.randomUUID();
+    localStorage.setItem(key, created);
+    return created;
+  });
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    getHealth().then(data => setDbReady(Boolean(data.database))).catch(() => setDbReady(false));
+    getMenu(branch).then(setMenu).catch(() => setMenu([]));
+  }, [branch]);
+
+  useEffect(() => {
+    getSession(sessionId).then(data => {
+      setCart(data.cart || []);
+      setSubtotal(data.subtotal_pkr || 0);
+      if (data.history?.length) setMessages(data.history.map(item => ({ role: item.role as "assistant" | "user", text: item.text, time: "Earlier" })));
+    }).catch(() => undefined);
+  }, [sessionId]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, sending]);
+
+  const categories = useMemo(() => ["All", ...Array.from(new Set(menu.map(item => item.category)))], [menu]);
+  const visibleMenu = useMemo(
+    () => activeCategory === "All" ? menu.slice(0, 8) : menu.filter(item => item.category === activeCategory).slice(0, 8),
+    [menu, activeCategory]
+  );
+
+  async function submit(text = input) {
+    const value = text.trim();
+    if (!value || sending) return;
+    setInput("");
+    setMessages(current => [...current, { role: "user", text: value, time: "Now" }]);
+    setSending(true);
+    try {
+      const result = await sendMessage(sessionId, value, branch);
+      setCart(result.cart || []);
+      setSubtotal(result.subtotal_pkr || 0);
+      setMessages(current => [...current, { role: "assistant", text: result.reply, time: "Now" }]);
+    } catch (error) {
+      setMessages(current => [...current, { role: "assistant", text: error instanceof Error ? error.message : "Something went wrong. Please try again.", time: "Now" }]);
+    } finally { setSending(false); }
+  }
+
+  async function startFresh() {
+    await resetSession(sessionId);
+    setMessages(starter);
+    setCart([]);
+    setSubtotal(0);
+  }
+
+  const quickPrompts = ["Show me the menu", "Chicken Biryani", "What do you recommend?"];
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><div className="brand-mark"><Utensils size={21} /></div><div><strong>URBAN TANDOOR</strong><span>Kitchen & Grill</span></div></div>
+        <div className="sidebar-label">WORKSPACE</div>
+        <button className="nav-item active"><MessageCircle size={18} /><span>AI Waiter</span><span className="nav-dot" /></button>
+        <button className="nav-item" onClick={() => submit("Show me the menu")}><Utensils size={18} /><span>Explore menu</span></button>
+        <div className="sidebar-divider" />
+        <div className="sidebar-label">YOUR EXPERIENCE</div>
+        <div className="sidebar-tip"><div className="tip-icon"><Sparkles size={17} /></div><strong>Your personal waiter</strong><p>Thoughtful suggestions, easy ordering, and a little extra care with every meal.</p></div>
+        <div className="sidebar-bottom"><div className="avatar">UT</div><div><strong>Guest session</strong><span>Online ordering</span></div><ChevronDown size={15} /></div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumb">Workspace <span>/</span> <strong>AI Waiter</strong></div>
+          <div className="topbar-right">
+            <div className={"db-status " + (dbReady ? "connected" : "disconnected")}><span />{dbReady ? "Database connected" : "Database offline"}</div>
+            <div className="branch-select"><span className="branch-pin">⌖</span><select value={branch} onChange={e => setBranch(e.target.value)}><option>PECHS</option><option>Gulshan-e-Iqbal</option></select></div>
+          </div>
+        </header>
+
+        <div className="content-grid">
+          <section className="chat-column">
+            <div className="welcome-card">
+              <div className="welcome-copy">
+                <div className="eyebrow"><span /> YOUR TABLE, YOUR TASTE</div>
+                <h1>Good food starts<br />with a <em>conversation.</em></h1>
+                <p>Your personal waiter is ready. Ask about dishes, get pairing ideas, and place your order without the wait.</p>
+                <div className="welcome-meta"><span><Clock3 size={14} /> Made fresh to order</span><span><ShieldCheck size={14} /> Secure ordering</span></div>
+              </div>
+              <div className="food-art" aria-hidden="true"><div className="food-glow" /><div className="food-plate"><div className="food-rice">🍛</div><div className="food-leaf">🌿</div></div><div className="food-tag"><Sparkles size={13} /> Chef's warmth, served</div></div>
+            </div>
+
+            <div className="chat-heading"><div><span className="section-kicker">LET'S TALK FOOD</span><h2>Your conversation</h2></div><button className="icon-button" title="Start a fresh conversation" onClick={startFresh}><RotateCcw size={16} /></button></div>
+            <div className="chat-window">
+              {messages.map((message, index) => (
+                <div className={"message-row " + message.role} key={index}>
+                  {message.role === "assistant" && <div className="bot-avatar"><Bot size={17} /></div>}
+                  <div className="message-content"><div className="message-bubble">{message.text.split("\n").map((line, i) => <span key={i}>{line}{i < message.text.split("\n").length - 1 && <br />}</span>)}</div><span className="message-time">{message.time}</span></div>
+                  {message.role === "user" && <div className="user-avatar">Y</div>}
+                </div>
+              ))}
+              {sending && <div className="message-row assistant"><div className="bot-avatar"><Bot size={17} /></div><div className="typing"><i /><i /><i /></div></div>}
+              <div ref={bottomRef} />
+            </div>
+            {messages.length === 1 && <div className="quick-prompts">{quickPrompts.map(prompt => <button key={prompt} onClick={() => submit(prompt)}>{prompt}<ArrowUp size={13} /></button>)}</div>}
+            <form className="composer" onSubmit={e => { e.preventDefault(); submit(); }}>
+              <input value={input} onChange={e => setInput(e.target.value)} placeholder="Ask your waiter anything..." disabled={sending} />
+              <button type="submit" disabled={!input.trim() || sending}><Send size={17} /></button>
+            </form>
+            <div className="composer-note"><ShieldCheck size={12} /> Your order is only placed after you confirm it.</div>
+
+            <div className="menu-preview">
+              <div className="menu-heading"><div><span className="section-kicker">A LITTLE INSPIRATION</span><h2>Explore the menu</h2></div><span className="menu-count">{menu.length} available items</span></div>
+              <div className="category-tabs">{categories.slice(0, 6).map(category => <button className={activeCategory === category ? "selected" : ""} key={category} onClick={() => setActiveCategory(category)}>{category}</button>)}</div>
+              <div className="menu-cards">{visibleMenu.slice(0, 4).map((item, index) => <button className="menu-card" key={item.id} onClick={() => submit("Add " + item.name)}><div className={"menu-thumb thumb-" + (index % 4)}>{index % 2 === 0 ? "🍽️" : "🥘"}</div><div className="menu-card-info"><strong>{item.name}</strong><span>{item.category}</span><b>{money(item.price_pkr)}</b></div><span className="add-circle"><Plus size={15} /></span></button>)}</div>
+            </div>
+          </section>
+
+          <aside className="order-column">
+            <div className="order-card">
+              <div className="order-title"><div><span className="section-kicker">YOUR SELECTION</span><h2>Current order</h2></div><div className="bag-count"><ShoppingBag size={17} /><span>{cart.reduce((sum, item) => sum + item.quantity, 0)}</span></div></div>
+              <div className="order-branch"><span className="branch-pin">⌖</span><div><strong>{branch}</strong><small>Selected branch</small></div><span className="open-pill">Available</span></div>
+              {cart.length === 0 ? <div className="empty-order"><div className="empty-illustration"><ShoppingBag size={25} /></div><strong>Your order starts here</strong><p>Tell your waiter what you're craving. Your selections will appear here.</p></div> : <div className="cart-lines">{cart.map(line => <div className="cart-line" key={line.menu_item_id}><div><strong>{line.name}</strong><small>{line.quantity} × {money(line.unit_price_pkr)}</small></div><b>{money(line.quantity * line.unit_price_pkr)}</b></div>)}</div>}
+              <div className="order-divider" />
+              <div className="total-row"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
+              <div className="total-row muted"><span>Taxes & delivery</span><span>Calculated at checkout</span></div>
+              <button className="checkout-button" onClick={() => submit("confirm order")} disabled={cart.length === 0}>Confirm order <ArrowUp size={16} /></button>
+              <p className="order-footnote"><ShieldCheck size={13} /> Nothing is submitted until you confirm.</p>
+            </div>
+            <div className="help-card"><div className="help-icon"><CircleHelp size={18} /></div><div><strong>Need a hand?</strong><p>Your waiter can help with menu questions, recommendations, and order changes.</p><button onClick={() => submit("I need help")}>Ask the waiter <ArrowUp size={13} /></button></div></div>
+            <div className="trust-row"><span><Leaf size={14} /> Freshly prepared</span><span><ChefHat size={14} /> Kitchen crafted</span></div>
+          </aside>
+        </div>
+        <footer className="footer"><span>© 2026 Urban Tandoor & Grill</span><span>Made for good food and good company.</span></footer>
+      </main>
+    </div>
+  );
+}
+export default App;

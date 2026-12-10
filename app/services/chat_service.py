@@ -1,0 +1,160 @@
+import re
+from datetime import datetime, timezone
+from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
+from app.services.llm_service import grounded_menu_answer
+
+YES = {"yes", "y", "haan", "han", "jee", "ji", "add it", "add kar do", "kar do"}
+NO = {"no", "n", "nahi", "nahin", "skip", "no thanks", "rehne do"}
+CONFIRM = {"confirm", "place order", "finalize", "confirm order", "order confirm", "haan place kar do", "done"}
+
+def _cart_total(cart):
+    return sum(line["unit_price_pkr"] * line["quantity"] for line in cart)
+
+def _add_item(cart, item, price, quantity=1):
+    for line in cart:
+        if line["menu_item_id"] == item["_id"]:
+            line["quantity"] += quantity
+            return
+    cart.append({"menu_item_id": item["_id"], "name": item["name"], "quantity": quantity, "unit_price_pkr": price})
+
+def handle_chat(db, session_id, message, requested_branch="PECHS"):
+    text = message.strip()
+    lower = text.lower()
+    if not text:
+        return {"reply": "Send me a message and I'll help with your order.", "cart": [], "subtotal_pkr": 0}
+
+    sessions = db["chat_sessions"]
+    session = sessions.find_one({"_id": session_id}) or {
+        "_id": session_id, "branch": requested_branch, "cart": [],
+        "stage": "ordering", "suggested_item_id": None, "history": [],
+    }
+    branch = requested_branch if requested_branch in {"PECHS", "Gulshan-e-Iqbal"} else session.get("branch", "PECHS")
+    session["branch"] = branch
+    cart = session.get("cart", [])
+    stage = session.get("stage", "ordering")
+    reply = ""
+
+    if lower in CONFIRM:
+        if not cart:
+            reply = "Your cart is empty. Tell me what you'd like to order first."
+        else:
+            total = _cart_total(cart)
+            order = {"session_id": session_id, "branch": branch, "items": cart, "subtotal_pkr": total,
+                     "status": "placed", "created_at": datetime.now(timezone.utc)}
+            result = db["orders"].insert_one(order)
+            session["cart"] = []
+            session["stage"] = "ordering"
+            session["suggested_item_id"] = None
+            reply = f'Your order is placed! Order #{str(result.inserted_id)[-6:].upper()} for PKR {total:,}. The restaurant team can now process it.'
+            session["last_order_id"] = str(result.inserted_id)
+
+    elif any(word in lower for word in ("raita", "chaas", "chass")):
+        match = find_menu_item(db, "raita", branch)
+        if match:
+            _add_item(cart, match[0], match[1])
+            reply = "I've added raita to your order."
+        else:
+            drink = find_menu_item(db, "lassi sweet", branch)
+            if drink:
+                session["suggested_item_id"] = drink[0]["_id"]
+                session["stage"] = "awaiting_drink_choice"
+                reply = "Raita and chaas aren't listed in the current menu, so I won't invent them. We do have " + drink[0]["name"] + f" for PKR {drink[1]:,}. Would you like me to add it?"
+            else:
+                reply = "Raita and chaas aren't listed in the current menu at the moment. I can show you the available drinks instead."
+
+    elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and lower in YES:
+        suggested_id = session.get("suggested_item_id")
+        suggested = db["menu_items"].find_one({"_id": suggested_id, "is_orderable": True}) if suggested_id else None
+        if suggested:
+            price = get_branch_price(suggested, branch)
+            if price is not None:
+                _add_item(cart, suggested, price)
+                session["suggested_item_id"] = None
+                if stage == "awaiting_dessert":
+                    session["stage"] = "awaiting_confirmation"
+                    reply = f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. Shall I place the order?'
+                else:
+                    dessert = get_recommendation(db, "Desserts", branch, [line["menu_item_id"] for line in cart])
+                    if dessert:
+                        session["suggested_item_id"] = dessert[0]["_id"]
+                        session["stage"] = "awaiting_dessert"
+                        reply = f'Added {suggested["name"]}. Would you like {dessert[0]["name"]} for PKR {dessert[1]:,} as dessert?'
+                    else:
+                        session["stage"] = "awaiting_confirmation"
+                        reply = "Added. Would you like me to place your order?"
+            else:
+                session["stage"] = "ordering"
+                reply = "That item isn't available at this branch. What else can I get for you?"
+        else:
+            session["stage"] = "ordering"
+            reply = "I couldn't verify that suggestion in the menu. What else would you like?"
+
+    elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and lower in NO:
+        session["suggested_item_id"] = None
+        session["stage"] = "awaiting_confirmation"
+        reply = "No problem. Would you like me to place your current order?"
+
+    elif stage == "awaiting_confirmation" and lower in YES:
+        reply = "Please confirm with 'confirm order' and I'll submit it."
+
+    elif any(word in lower for word in ("menu", "what do you have", "show items", "kya available")):
+        items = list(db["menu_items"].find({"is_orderable": True}).limit(8))
+        lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
+        reply = "Here are a few items available at " + branch + ":\n" + "\n".join(lines) + "\nTell me what you'd like."
+
+    elif "recommend" in lower or "suggest" in lower:
+        items = list(db["menu_items"].find({"is_orderable": True}).limit(5))
+        lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
+        reply = "Here are a few customer-friendly picks from the available menu:\n" + "\n".join(lines) + "\nTell me which one sounds good."
+
+    elif any(greet in lower for greet in ("hello", "hi", "salam", "assalam")):
+        reply = "Assalam-o-alaikum! Welcome to Urban Tandoor. I'm your virtual waiter. What are you in the mood for today?"
+
+    else:
+        match = find_menu_item(db, text, branch)
+        if match:
+            item, price = match
+            qty_match = re.search(r"\b(\d+)\b", lower)
+            quantity = max(1, min(20, int(qty_match.group(1)))) if qty_match else 1
+            _add_item(cart, item, price, quantity)
+            drink = get_recommendation(db, "Beverages", branch, [line["menu_item_id"] for line in cart])
+            if drink:
+                session["suggested_item_id"] = drink[0]["_id"]
+                session["stage"] = "awaiting_drink_choice"
+                reply = f'Added {quantity} × {item["name"]} to your cart. A drink goes nicely with it. Would you like {drink[0]["name"]} for PKR {drink[1]:,}?'
+            else:
+                session["stage"] = "awaiting_confirmation"
+                reply = f'Added {item["name"]}. Would you like to place your order?'
+        elif lower in NO:
+            session["stage"] = "ordering"
+            reply = "No problem. What else can I get for you?"
+        else:
+            reply = grounded_menu_answer(db, text, branch, session.get("history")) or "I can help you browse the menu and place an order. Try an item name such as Chicken Biryani, or ask me to show the menu."
+
+    session["cart"] = cart
+    session["history"] = (session.get("history", []) + [
+        {"role": "user", "text": text, "at": datetime.now(timezone.utc)},
+        {"role": "assistant", "text": reply, "at": datetime.now(timezone.utc)},
+    ])[-20:]
+    session["updated_at"] = datetime.now(timezone.utc)
+    sessions.update_one({"_id": session_id}, {"$set": session}, upsert=True)
+    return {"reply": reply, "cart": cart, "subtotal_pkr": _cart_total(cart), "branch": branch, "stage": session.get("stage")}
+
+def get_session(db, session_id):
+    session = db["chat_sessions"].find_one({"_id": session_id})
+    if not session:
+        return {"cart": [], "subtotal_pkr": 0, "history": [], "branch": "PECHS"}
+    cart = session.get("cart", [])
+    return {
+        "cart": cart, "subtotal_pkr": _cart_total(cart),
+        "history": [{"role": item["role"], "text": item["text"]} for item in session.get("history", [])],
+        "branch": session.get("branch", "PECHS"),
+    }
+
+def reset_session(db, session_id):
+    db["chat_sessions"].update_one(
+        {"_id": session_id},
+        {"$set": {"cart": [], "history": [], "stage": "ordering", "suggested_item_id": None}},
+        upsert=True,
+    )
+    return {"status": "reset"}
