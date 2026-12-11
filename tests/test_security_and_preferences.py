@@ -4,7 +4,7 @@ import unittest
 from fastapi import HTTPException
 
 from app.api.routes import _authorize_session
-from app.services.recommendation_service import merge_preferences
+from app.services.recommendation_service import merge_preferences, get_smart_pairing
 
 
 class FakeCollection:
@@ -73,3 +73,50 @@ class PreferenceMemoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeMenuCollection:
+    def __init__(self, items):
+        self.items = items
+
+    def find(self, query):
+        return self.items
+
+
+class FakeMenuDatabase:
+    def __init__(self, items):
+        self.collection = FakeMenuCollection(items)
+
+    def __getitem__(self, name):
+        if name != "menu_items":
+            raise KeyError(name)
+        return self.collection
+
+
+class RecommendationIntelligenceTests(unittest.TestCase):
+    def setUp(self):
+        self.biryani = {"_id": "meal-1", "name": "Chicken Biryani"}
+        self.items = [
+            {"_id": "drink-1", "name": "Mint Margarita", "category": "Beverages",
+             "description": "Chilled mint lime drink", "branches": [
+                 {"name": "PECHS", "enabled_for_order": True, "price_pkr": 450}]},
+            {"_id": "drink-2", "name": "Sweet Lassi", "category": "Beverages",
+             "description": "Cool creamy yogurt drink", "branches": [
+                 {"name": "PECHS", "enabled_for_order": True, "price_pkr": 350}]},
+        ]
+        self.db = FakeMenuDatabase(self.items)
+
+    def test_pairing_uses_only_branch_available_menu_items(self):
+        result = get_smart_pairing(self.db, self.biryani, "PECHS")
+        self.assertIsNotNone(result)
+        self.assertIn(result["item"]["_id"], {"drink-1", "drink-2"})
+        self.assertGreater(result["price"], 0)
+
+    def test_declined_pairing_is_excluded_from_next_recommendation(self):
+        result = get_smart_pairing(self.db, self.biryani, "PECHS", exclude_ids=["drink-1"])
+        self.assertIsNotNone(result)
+        self.assertEqual(result["item"]["_id"], "drink-2")
+
+    def test_no_pairing_is_returned_when_all_options_were_declined(self):
+        result = get_smart_pairing(self.db, self.biryani, "PECHS", exclude_ids=["drink-1", "drink-2"])
+        self.assertIsNone(result)
