@@ -1,5 +1,6 @@
 import hmac
 import hashlib
+import logging
 from pymongo import ReturnDocument
 from fastapi import APIRouter, HTTPException, Header
 from pydantic import BaseModel, Field
@@ -9,6 +10,7 @@ from app.services.chat_service import handle_chat, get_session, reset_session
 from app.services.menu_service import get_branch_price
 
 router = APIRouter(prefix="/api")
+logger = logging.getLogger(__name__)
 
 def _authorize_session(db, session_id: str, session_token: str):
     if not session_token or len(session_token) < 32:
@@ -66,6 +68,7 @@ def chat(body: ChatRequest, x_session_token: str | None = Header(default=None, a
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
     except Exception:
+        logger.exception("Unhandled error while processing /api/chat")
         raise HTTPException(500, "Chat processing failed. Please retry shortly.")
 
 @router.get("/session/{session_id}")
