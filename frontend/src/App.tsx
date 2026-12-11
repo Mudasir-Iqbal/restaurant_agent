@@ -59,14 +59,14 @@ function App() {
     [menu, activeCategory]
   );
 
-  async function submit(text = input) {
+  async function submit(text = input, selectedBranch = branch) {
     const value = text.trim();
     if (!value || sending) return;
     setInput("");
     setMessages(current => [...current, { role: "user", text: value, time: "Now" }]);
     setSending(true);
     try {
-      const result = await sendMessage(sessionId, sessionToken, value, branch);
+      const result = await sendMessage(sessionId, sessionToken, value, selectedBranch);
       setCart(result.cart || []);
       setSubtotal(result.subtotal_pkr || 0);
       setMessages(current => [...current, { role: "assistant", text: result.reply, time: "Now" }]);
@@ -102,7 +102,7 @@ function App() {
           <div className="breadcrumb">Workspace <span>/</span> <strong>AI Waiter</strong></div>
           <div className="topbar-right">
             <div className={"db-status " + (dbReady ? "connected" : "disconnected")}><span />{dbReady ? "Database connected" : "Database offline"}</div>
-            <div className="branch-select"><span className="branch-pin">⌖</span><select value={branch} onChange={e => setBranch(e.target.value)}><option>PECHS</option><option>Gulshan-e-Iqbal</option></select></div>
+            <div className="branch-select"><span className="branch-pin">⌖</span><select value={branch} disabled={sending} onChange={e => { const nextBranch = e.target.value; setBranch(nextBranch); void submit("Please update my order for the " + nextBranch + " branch.", nextBranch); }}><option>PECHS</option><option>Gulshan-e-Iqbal</option></select></div>
           </div>
         </header>
 
