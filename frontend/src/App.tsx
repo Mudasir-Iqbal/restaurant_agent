@@ -106,7 +106,7 @@ function App() {
                 <div className="eyebrow"><span /> YOUR TABLE, YOUR TASTE</div>
                 <h1>Good food starts<br />with a <em>conversation.</em></h1>
                 <p>Your personal waiter is ready. Ask about dishes, get pairing ideas, and place your order without the wait.</p>
-                <div className="welcome-meta"><span><Clock3 size={14} /> Made fresh to order</span><span><ShieldCheck size={14} /> Secure ordering</span></div>
+                <div className="welcome-meta"><span><Clock3 size={14} /> Made fresh to order</span><span><ShieldCheck size={14} /> Order confirmation required</span></div>
               </div>
               <div className="food-art" aria-hidden="true"><div className="food-glow" /><div className="food-plate"><div className="food-rice">🍛</div><div className="food-leaf">🌿</div></div><div className="food-tag"><Sparkles size={13} /> Chef's warmth, served</div></div>
             </div>
