@@ -196,13 +196,13 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
                     reply = (
                         f'Zabardast choice! 🔥 {quantity} × {item["name"]} cart mein add kar di. '
                         f'{pairing["sensory_copy"]} {suggested["name"]} PKR {pairing["price"]:,.0f} ka hai. '
-                        'Saath laga doon?'
+                        'Isay saath add kar doon?'
                     )
                 else:
                     reply = (
                         f'Great choice! {quantity} × {item["name"]} is in your cart. '
                         f'{pairing["sensory_copy_en"]} Would you like to add {suggested["name"]} '
-                        f'for PKR {pairing["price"]:,.0f}?'
+                        f'for PKR {pairing["price"]:,.0f}? It would round off your meal nicely. Shall I add it?'
                     )
             else:
                 session["stage"] = "awaiting_confirmation"
