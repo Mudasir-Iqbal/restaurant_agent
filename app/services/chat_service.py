@@ -108,22 +108,22 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
                 {"session_id": session_id},
                 sort=[("created_at", -1)],
             )
-        if not order or order.get("status") != "placed":
-            reply = "There is no active placed order to cancel."
-        else:
-            created_at = order.get("created_at")
-            now = datetime.now(timezone.utc)
-            if created_at and created_at.tzinfo is None:
-                created_at = created_at.replace(tzinfo=timezone.utc)
-            elapsed = now - created_at if created_at else None
-            if elapsed is not None and 0 <= elapsed.total_seconds() <= 300:
-                db["orders"].update_one(
-                    {"_id": order["_id"], "status": "placed"},
-                    {"$set": {"status": "cancelled", "cancelled_at": now}},
-                )
-                reply = "Your order has been cancelled. The cancellation was requested within the 5-minute window."
+            if not order or order.get("status") != "placed":
+                reply = "There is no active placed order to cancel."
             else:
-                reply = "Sorry, the 5-minute cancellation window has expired. This order can no longer be cancelled."
+                created_at = order.get("created_at")
+                now = datetime.now(timezone.utc)
+                if created_at and created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=timezone.utc)
+                elapsed = now - created_at if created_at else None
+                if elapsed is not None and 0 <= elapsed.total_seconds() <= 300:
+                    db["orders"].update_one(
+                        {"_id": order["_id"], "status": "placed"},
+                        {"$set": {"status": "cancelled", "cancelled_at": now}},
+                    )
+                    reply = "Your order has been cancelled. The cancellation was requested within the 5-minute window."
+                else:
+                    reply = "Sorry, the 5-minute cancellation window has expired. This order can no longer be cancelled."
     elif lower in {_clean(x) for x in CONFIRM}:
         if removed_items:
             removed = ", ".join(removed_items)
