@@ -9,10 +9,10 @@ export async function getMenu(branch: string): Promise<MenuItem[]> {
   return (await response.json()).items;
 }
 
-export async function sendMessage(sessionId: string, sessionToken: string, message: string, branch: string) {
+export async function sendMessage(sessionId: string, sessionToken: string, message: string, branch: string, language: "en" | "roman_urdu" = "en") {
   const response = await fetch(API_BASE + "/api/chat", {
     method: "POST", headers: { "Content-Type": "application/json", "X-Session-Token": sessionToken },
-    body: JSON.stringify({ session_id: sessionId, message, branch }),
+    body: JSON.stringify({ session_id: sessionId, message, branch, language }),
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || "The waiter is temporarily unavailable");
