@@ -4,7 +4,8 @@ import re
 # Pairing rules use only item names/categories that exist in the operational menu.
 PAIRING_RULES = (
     (("biryani", "pulao"), ("beverages",), ("drink", "mint", "lime", "lassi", "shake")),
-    (("karahi", "handi", "nihari", "qorma", "curry", "haleem"), ("pakistani",), ("naan", "roti")),
+    # Current catalog has no naan/roti; recommend an orderable beverage.
+    (("karahi", "handi", "nihari", "qorma", "curry", "haleem"), ("beverages",), ("drink", "mint", "lime", "lassi", "shake")),
     (("tikka", "boti", "kabab", "bbq", "grilled chicken"), ("pakistani", "beverages"), ("naan", "roti", "drink", "lime", "lassi")),
     (("burger", "wrap", "sandwich", "shawarma"), ("fast food", "beverages"), ("fries", "drink", "margarita")),
     (("pizza", "pasta"), ("beverages",), ("drink", "margarita", "lime")),
@@ -80,6 +81,8 @@ def get_smart_pairing(db, ordered_item, branch, exclude_ids=None, customer_messa
         score = sum(3 for key in keywords if key in name)
         if preferences["budget"] is not None and float(price) > preferences["budget"]:
             score -= 5
+        if preferences["group_size"] and preferences["group_size"] >= 3 and any(k in name for k in ("platter", "family", "large")):
+            score += 2
         if score > 0:
             ranked.append((score, float(price), name, item))
     if not ranked:
