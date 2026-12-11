@@ -61,9 +61,11 @@ def chat(body: ChatRequest, x_session_token: str | None = Header(default=None, a
         db = get_database()
         _authorize_session(db, body.session_id, x_session_token or "")
         return handle_chat(db, body.session_id, body.message, body.branch)
+    except HTTPException:
+        raise
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
-    except Exception as exc:
+    except Exception:
         raise HTTPException(500, "Chat processing failed. Please retry shortly.")
 
 @router.get("/session/{session_id}")
