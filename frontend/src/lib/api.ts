@@ -22,7 +22,7 @@ export async function sendMessage(sessionId: string, sessionToken: string, messa
 export async function getSession(sessionId: string, sessionToken: string) {
   const response = await fetch(API_BASE + "/api/session/" + encodeURIComponent(sessionId), { headers: { "X-Session-Token": sessionToken } });
   if (!response.ok) throw new Error("Could not restore your session");
-  return response.json() as Promise<{ cart: CartLine[]; subtotal_pkr: number; history: {role: string; text: string}[]; branch: string }>;
+  return response.json() as Promise<{ cart: CartLine[]; subtotal_pkr: number; history: {role: string; text: string}[]; branch: string; stage?: string }>;
 }
 
 export async function resetSession(sessionId: string, sessionToken: string) {
