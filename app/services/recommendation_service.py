@@ -1,0 +1,78 @@
+"""Context-aware, menu-grounded food pairing and waiter copy."""
+import re
+
+# Pairing rules use only item names/categories that exist in the operational menu.
+PAIRING_RULES = (
+    (("biryani", "pulao"), ("beverages",), ("drink", "mint", "lime", "lassi", "shake")),
+    (("karahi", "handi", "nihari", "qorma", "curry", "haleem"), ("pakistani",), ("naan", "roti")),
+    (("tikka", "boti", "kabab", "bbq", "grilled chicken"), ("pakistani", "beverages"), ("naan", "roti", "drink", "lime", "lassi")),
+    (("burger", "wrap", "sandwich", "shawarma"), ("fast food", "beverages"), ("fries", "drink", "margarita")),
+    (("pizza", "pasta"), ("beverages",), ("drink", "margarita", "lime")),
+    (("chai", "tea", "coffee", "cappuccino"), ("breakfast",), ("paratha", "french toast", "pancake")),
+    (("chow mein", "fried rice", "manchurian", "shashlik"), ("beverages",), ("drink", "lime")),
+)
+
+SENSORY_COPY = {
+    "naan": "Garma garam naan ke saath meal aur bhi complete ho jayega.",
+    "roti": "Garam roti saath ho to meal ka maza aur barh jata hai.",
+    "fries": "Crispy fries saath hon to combo complete ho jayega.",
+    "drink": "Thandi drink saath ho to meal ka balance achha rahega.",
+    "margarita": "Thandi mint margarita saath ho to refreshing pairing ban jayegi.",
+    "lassi": "Thandi lassi saath ho to achhi pairing ban jayegi.",
+    "shake": "Creamy shake saath ho to meal aur satisfying ho jayega.",
+    "paratha": "Garam paratha chai ke saath achha rahega.",
+    "french toast": "French toast chai/coffee ke saath achha option hai.",
+    "pancake": "Soft pancakes coffee ke saath achhe rahenge.",
+}
+
+def _normal(value):
+    return re.sub(r"[^a-z0-9 ]+", " ", (value or "").casefold()).strip()
+
+def detect_preferences(message):
+    text = _normal(message)
+    return {
+        "spicy": any(x in text for x in ("spicy", "teekha", "tez mirch", "chatpata")),
+        "mild": any(x in text for x in ("mild", "kam mirch", "not spicy", "less spicy", "halka")),
+        "creamy": any(x in text for x in ("creamy", "malai", "white sauce")),
+        "budget": next((int(n) for n in re.findall(r"\b\d{2,6}\b", text) if any(k in text for k in ("budget", "under", "tak", "within"))), None),
+        "group_size": next((int(n) for n in re.findall(r"\b([2-9]|1[0-9])\s*(?:people|persons|log|afrad)\b", text)), None),
+    }
+
+def get_smart_pairing(db, ordered_item, branch, exclude_ids=None, customer_message=""):
+    """Rank a single complementary item using menu facts and branch availability."""
+    item_name = _normal((ordered_item or {}).get("name", ""))
+    rule = next((r for r in PAIRING_RULES if any(k in item_name for k in r[0])), None)
+    if not rule:
+        return None
+
+    _, preferred_categories, keywords = rule
+    excluded = set(exclude_ids or [])
+    preferences = detect_preferences(customer_message)
+    candidates = list(db["menu_items"].find({"is_orderable": True}).limit(250))
+    ranked = []
+    for item in candidates:
+        if item.get("_id") in excluded or item.get("_id") == (ordered_item or {}).get("_id"):
+            continue
+        name = _normal(item.get("name", ""))
+        category = _normal(item.get("category", ""))
+        if not any(category == _normal(c) for c in preferred_categories):
+            continue
+        price = None
+        for row in item.get("branches", []):
+            if _normal(row.get("name")) == _normal(branch) and row.get("enabled_for_order"):
+                price = row.get("price_pkr")
+                break
+        if price is None:
+            continue
+        score = sum(3 for key in keywords if key in name)
+        if preferences["budget"] is not None and float(price) > preferences["budget"]:
+            score -= 5
+        if score > 0:
+            ranked.append((score, float(price), name, item))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda x: (-x[0], x[1], x[2]))
+    score, price, _, selected = ranked[0]
+    selected_name = _normal(selected.get("name", ""))
+    sensory = next((copy for key, copy in SENSORY_COPY.items() if key in selected_name), "Ye item aapke order ke saath achha complement karega.")
+    return {"item": selected, "price": price, "sensory_copy": sensory, "reason": "menu_pairing"}
