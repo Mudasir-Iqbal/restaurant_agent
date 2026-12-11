@@ -90,7 +90,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         if cart:
             if not target or target in {"order", "my order", "everything", "all"}:
                 cart = []
-                reply = (is_roman_urdu ? "\"Aapka cart clear kar diya hai. Ab aap kya order karna pasand karein ge?\"" : "I've cleared your unconfirmed cart. What would you like instead?")
+                reply = "Aapka cart clear kar diya hai. Ab aap kya order karna pasand karein ge?" if is_roman_urdu else "I've cleared your unconfirmed cart. What would you like instead?"
             else:
                 kept, removed = [], []
                 for line in cart:
@@ -101,16 +101,16 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                         kept.append(line)
                 if removed:
                     cart = kept
-                    reply = (is_roman_urdu ? "\", \".join(removed) + \" aapke cart se remove kar diya hai.\"" : "I've removed " + ", ".join(removed) + " from your unconfirmed cart.")
+                    reply = ", ".join(removed) + " aapke cart se remove kar diya hai." if is_roman_urdu else "I've removed " + ", ".join(removed) + " from your unconfirmed cart."
                 else:
-                    reply = (is_roman_urdu ? "\"Yeh item aapke cart mein nahi mila. Item ka naam check kar lein.\"" : "I couldn't find that item in your current cart. Please check the item name.")
+                    reply = "Yeh item aapke cart mein nahi mila. Item ka naam check kar lein." if is_roman_urdu else "I couldn't find that item in your current cart. Please check the item name."
         else:
             order = db["orders"].find_one(
                 {"session_id": session_id},
                 sort=[("created_at", -1)],
             )
             if not order or order.get("status") != "placed":
-                reply = (is_roman_urdu ? "\"Cancel karne ke liye koi active confirmed order nahi hai.\"" : "There is no active placed order to cancel.")
+                reply = "Cancel karne ke liye koi active confirmed order nahi hai." if is_roman_urdu else "There is no active placed order to cancel."
             else:
                 created_at = order.get("created_at")
                 now = datetime.now(timezone.utc)
@@ -122,16 +122,16 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                         {"_id": order["_id"], "status": "placed"},
                         {"$set": {"status": "cancelled", "cancelled_at": now}},
                     )
-                    reply = (is_roman_urdu ? "\"Aapka order cancel kar diya gaya hai. Cancellation 5 minutes ke andar ki gayi thi.\"" : "Your order has been cancelled. The cancellation was requested within the 5-minute window.")
+                    reply = "Aapka order cancel kar diya gaya hai. Cancellation 5 minutes ke andar ki gayi thi." if is_roman_urdu else "Your order has been cancelled. The cancellation was requested within the 5-minute window."
                 else:
-                    reply = (is_roman_urdu ? "\"Maazrat, order cancel karne ke 5 minutes guzar chuke hain. Ab yeh order cancel nahi ho sakta.\"" : "Sorry, the 5-minute cancellation window has expired. This order can no longer be cancelled.")
+                    reply = "Maazrat, order cancel karne ke 5 minutes guzar chuke hain. Ab yeh order cancel nahi ho sakta." if is_roman_urdu else "Sorry, the 5-minute cancellation window has expired. This order can no longer be cancelled."
     elif lower in {_clean(x) for x in CONFIRM}:
         if removed_items:
             removed = ", ".join(removed_items)
             reply = ("Order submit nahi hua. " + branch + " branch par yeh items available nahi thay, is liye cart se remove kar diye: " + removed + ". Updated cart check karke dobara confirm karein." if is_roman_urdu else "I have not submitted the order. After switching to " + branch + ", these items were unavailable and removed: " + removed + ". Please review the updated cart and confirm again.")
             removed_items = []
         elif not cart:
-            reply = (is_roman_urdu ? "\"Aapka cart khaali hai. Pehle batayein kya order karna chahenge.\"" : "Your cart is empty. Tell me what you'd like to order first.")
+            reply = "Aapka cart khaali hai. Pehle batayein kya order karna chahenge." if is_roman_urdu else "Your cart is empty. Tell me what you'd like to order first."
         else:
             total = _cart_total(cart)
             order = {"session_id": session_id, "branch": branch, "items": cart, "subtotal_pkr": total,
@@ -165,7 +165,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         match = find_menu_item(db, "raita", branch)
         if match:
             _add_item(cart, match[0], match[1])
-            reply = (is_roman_urdu ? "\"Raita aapke order mein add kar diya hai.\"" : "I've added raita to your order.")
+            reply = "Raita aapke order mein add kar diya hai." if is_roman_urdu else "I've added raita to your order."
         else:
             drink = find_menu_item(db, "lassi sweet", branch)
             if drink:
@@ -199,7 +199,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             reply = "Menu mein yeh suggestion verify nahi ho saki. Aap aur kya lena chahenge?" if is_roman_urdu else "I couldn't verify that suggestion in the menu. What else would you like?"
 
     elif stage == "awaiting_confirmation" and _is_yes(lower):
-        reply = is_roman_urdu ? "'confirm order' likh kar apna order submit kar dein." : "Please confirm with 'confirm order' and I'll submit it."
+        reply = "'confirm order' likh kar apna order submit kar dein." if is_roman_urdu else "Please confirm with 'confirm order' and I'll submit it."
 
     elif any(word in lower for word in ("menu", "what do you have", "show items", "kya available")):
         items = list(db["menu_items"].find({"is_orderable": True}).limit(8))
@@ -237,7 +237,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                 session["suggested_kind"] = "pairing"
                 session["stage"] = "awaiting_recommendation"
                 session["upsell_offered"].append("pairing")
-                                if is_roman_urdu:
+                if is_roman_urdu:
                     reply = (
                         f'Zabardast choice! 🔥 {quantity} × {item["name"]} cart mein add kar di. '
                         f'{pairing["sensory_copy"]} {suggested["name"]} PKR {pairing["price"]:,.0f} ka hai. '
@@ -255,7 +255,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         elif _is_no(lower):
             session["stage"] = "ordering"
             session["suggested_item_id"] = None
-            reply = (is_roman_urdu ? "\"Koi baat nahi. Aap aur kya lena pasand karein ge?\"" : "No problem. What else can I get for you?")
+            reply = "Koi baat nahi. Aap aur kya lena pasand karein ge?" if is_roman_urdu else "No problem. What else can I get for you?"
         else:
             reply = grounded_menu_answer(db, text, branch, session.get("history"), response_language) or ("Main menu dekhne aur order place karne mein madad kar sakta hoon. Chicken Biryani jaisi dish ka naam batayein ya menu dikhane ko kahein." if is_roman_urdu else "I can help you browse the menu and place an order. Try an item name such as Chicken Biryani, or ask me to show the menu.")
 
