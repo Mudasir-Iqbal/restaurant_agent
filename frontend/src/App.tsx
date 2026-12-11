@@ -21,13 +21,20 @@ function App() {
   const [dbReady, setDbReady] = useState(false);
   const [sending, setSending] = useState(false);
   const [activeCategory, setActiveCategory] = useState("All");
-  const [sessionId] = useState(() => {
-    const key = "urban-tandoor-session";
-    const existing = localStorage.getItem(key);
-    if (existing) return existing;
-    const created = crypto.randomUUID();
-    localStorage.setItem(key, created);
-    return created;
+  const [{ sessionId, sessionToken }] = useState(() => {
+    const idKey = "urban-tandoor-session";
+    const tokenKey = "urban-tandoor-session-token";
+    let id = localStorage.getItem(idKey);
+    let token = localStorage.getItem(tokenKey);
+    // Rotate legacy sessions that were created without a private credential.
+    if (!id || !token) {
+      id = crypto.randomUUID();
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      token = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(idKey, id);
+      localStorage.setItem(tokenKey, token);
+    }
+    return { sessionId: id, sessionToken: token };
   });
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -37,7 +44,7 @@ function App() {
   }, [branch]);
 
   useEffect(() => {
-    getSession(sessionId).then(data => {
+    getSession(sessionId, sessionToken).then(data => {
       setCart(data.cart || []);
       setSubtotal(data.subtotal_pkr || 0);
       if (data.history?.length) setMessages(data.history.map(item => ({ role: item.role as "assistant" | "user", text: item.text, time: "Earlier" })));
@@ -59,7 +66,7 @@ function App() {
     setMessages(current => [...current, { role: "user", text: value, time: "Now" }]);
     setSending(true);
     try {
-      const result = await sendMessage(sessionId, value, branch);
+      const result = await sendMessage(sessionId, sessionToken, value, branch);
       setCart(result.cart || []);
       setSubtotal(result.subtotal_pkr || 0);
       setMessages(current => [...current, { role: "assistant", text: result.reply, time: "Now" }]);
@@ -69,7 +76,7 @@ function App() {
   }
 
   async function startFresh() {
-    await resetSession(sessionId);
+    await resetSession(sessionId, sessionToken);
     setMessages(starter);
     setCart([]);
     setSubtotal(0);
