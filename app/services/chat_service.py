@@ -239,6 +239,7 @@ def get_session(db, session_id):
         "cart": cart, "subtotal_pkr": _cart_total(cart),
         "history": [{"role": item["role"], "text": item["text"]} for item in session.get("history", [])],
         "branch": session.get("branch", "PECHS"),
+        "stage": session.get("stage", "ordering"),
     }
 
 def reset_session(db, session_id):
