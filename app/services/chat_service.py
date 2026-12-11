@@ -81,10 +81,10 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         session["upsell_offered"].append("dessert")
         return f'Finish on a sweet note? {dessert_item["name"]} is available for PKR {dessert_price:,.0f}. Shall I add one?'
 
-    if re.search(r"\\b(cancel|cancellation)\\b", lower):
+    if re.search(r"\b(cancel|cancellation)\b", lower):
         # Draft carts can be edited freely; the 5-minute limit applies only
         # after explicit order confirmation.
-        cancel_match = re.search(r"\\bcancel\\s+(?:my\\s+)?(.+)$", lower)
+        cancel_match = re.search(r"\bcancel\s+(?:my\s+)?(.+)$", lower)
         target = cancel_match.group(1).strip() if cancel_match else ""
         if cart:
             if not target or target in {"order", "my order", "everything", "all"}:
