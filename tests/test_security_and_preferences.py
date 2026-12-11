@@ -75,12 +75,17 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class FakeMenuCursor(list):
+    def limit(self, count):
+        return FakeMenuCursor(self[:count])
+
+
 class FakeMenuCollection:
     def __init__(self, items):
         self.items = items
 
     def find(self, query):
-        return self.items
+        return FakeMenuCursor(self.items)
 
 
 class FakeMenuDatabase:
