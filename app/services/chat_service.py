@@ -156,10 +156,10 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         session["suggested_kind"] = None
         if declined_kind != "dessert":
             dessert_reply = offer_dessert()
-            reply = "No problem, I'll leave that out. " + (dessert_reply or "Would you like to review your order?")
+            reply = ("Koi baat nahi, yeh add nahi karunga. " if is_roman_urdu else "No problem, I'll leave that out. ") + (dessert_reply or ("Kya aap order review karna chahenge?" if is_roman_urdu else "Would you like to review your order?"))
         else:
             session["stage"] = "awaiting_confirmation"
-            reply = "No problem, I'll leave dessert out. Would you like to review your order?"
+            reply = "Koi baat nahi, dessert add nahi karunga. Kya aap order review karna chahenge?" if is_roman_urdu else "No problem, I'll leave dessert out. Would you like to review your order?"
 
     elif any(re.search(r"\b" + word + r"\b", lower) for word in ("raita", "chaas", "chass")) and not find_menu_item(db, text, branch) and not re.search(r"\b(no|not|dont|don t|do not|nahi|nahin)\b.{0,20}\b(raita|chaas|chass)\b", lower):
         match = find_menu_item(db, "raita", branch)
@@ -171,9 +171,9 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             if drink:
                 session["suggested_item_id"] = drink[0]["_id"]
                 session["stage"] = "awaiting_drink_choice"
-                reply = "Raita and chaas aren't listed in the current menu, so I won't invent them. We do have " + drink[0]["name"] + f" for PKR {drink[1]:,}. Would you like me to add it?"
+                reply = (f"Raita aur chaas current menu mein nahi hain. Lekin {drink[0]['name']} PKR {drink[1]:,} mein available hai. Add kar doon?" if is_roman_urdu else "Raita and chaas aren't listed in the current menu, so I won't invent them. We do have " + drink[0]["name"] + f" for PKR {drink[1]:,}. Would you like me to add it?")
             else:
-                reply = "Raita and chaas aren't listed in the current menu at the moment. I can show you the available drinks instead."
+                reply = "Raita aur chaas filhaal menu mein nahi hain. Main available drinks dikha sakta hoon." if is_roman_urdu else "Raita and chaas aren't listed in the current menu at the moment. I can show you the available drinks instead."
 
     elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and _is_yes(lower):
         suggested_id = session.get("suggested_item_id")
@@ -187,16 +187,16 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                 session["suggested_kind"] = None
                 if accepted_kind != "dessert":
                     dessert_reply = offer_dessert()
-                    reply = f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. ' + (dessert_reply or "Would you like to review your order?")
+                    reply = (f'{suggested["name"]} add kar diya hai. Aapka subtotal PKR {_cart_total(cart):,} hai. ' if is_roman_urdu else f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. ') + (dessert_reply or ("Kya aap order review karna chahenge?" if is_roman_urdu else "Would you like to review your order?"))
                 else:
                     session["stage"] = "awaiting_confirmation"
-                    reply = f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. Would you like to review your order?'
+                    reply = (f'{suggested["name"]} add kar diya hai. Aapka subtotal PKR {_cart_total(cart):,} hai. Kya aap order review karna chahenge?' if is_roman_urdu else f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. Would you like to review your order?')
             else:
                 session["stage"] = "ordering"
-                reply = "That item isn't available at this branch. What else can I get for you?"
+                reply = "Yeh item is branch par available nahi hai. Aap aur kya lena chahenge?" if is_roman_urdu else "That item isn't available at this branch. What else can I get for you?"
         else:
             session["stage"] = "ordering"
-            reply = "I couldn't verify that suggestion in the menu. What else would you like?"
+            reply = "Menu mein yeh suggestion verify nahi ho saki. Aap aur kya lena chahenge?" if is_roman_urdu else "I couldn't verify that suggestion in the menu. What else would you like?"
 
     elif stage == "awaiting_confirmation" and _is_yes(lower):
         reply = is_roman_urdu ? "'confirm order' likh kar apna order submit kar dein." : "Please confirm with 'confirm order' and I'll submit it."
@@ -237,8 +237,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                 session["suggested_kind"] = "pairing"
                 session["stage"] = "awaiting_recommendation"
                 session["upsell_offered"].append("pairing")
-                is_roman_urdu = response_language == "roman_urdu" or any(token in lower for token in ("hai", "hain", "kar do", "chahiye", "mujhe", "aik", "ek"))
-                if is_roman_urdu:
+                                if is_roman_urdu:
                     reply = (
                         f'Zabardast choice! 🔥 {quantity} × {item["name"]} cart mein add kar di. '
                         f'{pairing["sensory_copy"]} {suggested["name"]} PKR {pairing["price"]:,.0f} ka hai. '
