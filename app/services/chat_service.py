@@ -83,10 +83,10 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
 
     if re.search(r"\\b(cancel|cancellation|cancel order|cancel my order)\\b", lower):
         order = db["orders"].find_one(
-            {"session_id": session_id, "status": "placed"},
+            {"session_id": session_id},
             sort=[("created_at", -1)],
         )
-        if not order:
+        if not order or order.get("status") != "placed":
             reply = "There is no active placed order to cancel."
         else:
             created_at = order.get("created_at")
