@@ -20,6 +20,7 @@ function App() {
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [dbReady, setDbReady] = useState(false);
   const [sending, setSending] = useState(false);
+  const [chatStage, setChatStage] = useState("ordering");
   const [activeCategory, setActiveCategory] = useState("All");
   const [{ sessionId, sessionToken }] = useState(() => {
     const idKey = "urban-tandoor-session";
@@ -47,6 +48,7 @@ function App() {
     getSession(sessionId, sessionToken).then(data => {
       setCart(data.cart || []);
       setSubtotal(data.subtotal_pkr || 0);
+      setChatStage(data.stage || "ordering");
       if (data.history?.length) setMessages(data.history.map(item => ({ role: item.role as "assistant" | "user", text: item.text, time: "Earlier" })));
     }).catch(() => undefined);
   }, [sessionId, sessionToken]);
@@ -69,6 +71,7 @@ function App() {
       const result = await sendMessage(sessionId, sessionToken, value, selectedBranch);
       setCart(result.cart || []);
       setSubtotal(result.subtotal_pkr || 0);
+      setChatStage(result.stage || "ordering");
       setMessages(current => [...current, { role: "assistant", text: result.reply, time: "Now" }]);
     } catch (error) {
       setMessages(current => [...current, { role: "assistant", text: error instanceof Error ? error.message : "Something went wrong. Please try again.", time: "Now" }]);
@@ -80,9 +83,13 @@ function App() {
     setMessages(starter);
     setCart([]);
     setSubtotal(0);
+    setChatStage("ordering");
   }
 
   const quickPrompts = ["Show me the menu", "Chicken Biryani", "What do you recommend?"];
+  const contextualReplies = chatStage === "awaiting_recommendation" || chatStage === "awaiting_dessert"
+    ? ["Yes, add it", "No, thanks"]
+    : [];
 
   return (
     <div className="app-shell">
@@ -131,6 +138,7 @@ function App() {
               <div ref={bottomRef} />
             </div>
             {messages.length === 1 && <div className="quick-prompts">{quickPrompts.map(prompt => <button key={prompt} onClick={() => submit(prompt)}>{prompt}<ArrowUp size={13} /></button>)}</div>}
+            {contextualReplies.length > 0 && <div className="quick-prompts">{contextualReplies.map(prompt => <button key={prompt} onClick={() => submit(prompt)} disabled={sending}>{prompt}<ArrowUp size={13} /></button>)}</div>}
             <form className="composer" onSubmit={e => { e.preventDefault(); submit(); }}>
               <input value={input} onChange={e => setInput(e.target.value)} placeholder="Ask your waiter anything..." disabled={sending} />
               <button type="submit" disabled={!input.trim() || sending}><Send size={17} /></button>
