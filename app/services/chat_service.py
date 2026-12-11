@@ -2,6 +2,7 @@ import re
 from datetime import datetime, timezone
 from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
 from app.services.llm_service import grounded_menu_answer
+from app.services.recommendation_service import get_smart_pairing
 
 YES = {"yes", "y", "yeah", "yep", "yup", "haan", "han", "jee", "ji", "yes please", "haan please", "han please", "add it", "add kar do", "kar do"}
 NO = {"no", "n", "nope", "nahi", "nahin", "skip", "no thanks", "rehne do"}
@@ -9,6 +10,9 @@ CONFIRM = {"confirm", "place order", "finalize", "confirm order", "order confirm
 
 def _is_yes(value):
     return value in YES or value.startswith(("yes ", "yeah ", "haan ", "han ", "jee "))
+
+def _is_no(value):
+    return value in NO or value.startswith(("no ", "nahi ", "nahin ", "rehne do", "skip "))
 
 def _cart_total(cart):
     return sum(line["unit_price_pkr"] * line["quantity"] for line in cart)
@@ -61,6 +65,11 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             reply = f'Your order is placed! Order #{str(result.inserted_id)[-6:].upper()} for PKR {total:,}. The restaurant team can now process it.'
             session["last_order_id"] = str(result.inserted_id)
 
+    elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and _is_no(lower):
+        session["suggested_item_id"] = None
+        session["stage"] = "awaiting_confirmation"
+        reply = "No problem, we will keep it as it is. Would you like to review your order?"
+
     elif any(word in lower for word in ("raita", "chaas", "chass")):
         match = find_menu_item(db, "raita", branch)
         if match:
@@ -102,11 +111,6 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             session["stage"] = "ordering"
             reply = "I couldn't verify that suggestion in the menu. What else would you like?"
 
-    elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and lower in NO:
-        session["suggested_item_id"] = None
-        session["stage"] = "awaiting_confirmation"
-        reply = "No problem. Would you like me to place your current order?"
-
     elif stage == "awaiting_confirmation" and _is_yes(lower):
         reply = "Please confirm with 'confirm order' and I'll submit it."
 
@@ -130,14 +134,31 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             qty_match = re.search(r"\b(\d+)\b", lower)
             quantity = max(1, min(20, int(qty_match.group(1)))) if qty_match else 1
             _add_item(cart, item, price, quantity)
-            drink = get_recommendation(db, "Beverages", branch, [line["menu_item_id"] for line in cart])
-            if drink:
-                session["suggested_item_id"] = drink[0]["_id"]
-                session["stage"] = "awaiting_drink_choice"
-                reply = f'Added {quantity} × {item["name"]} to your cart. A drink goes nicely with it. Would you like {drink[0]["name"]} for PKR {drink[1]:,}?'
+            pairing = get_smart_pairing(
+                db, item, branch,
+                [line["menu_item_id"] for line in cart],
+                customer_message=text,
+            )
+            if pairing:
+                suggested = pairing["item"]
+                session["suggested_item_id"] = suggested["_id"]
+                session["stage"] = "awaiting_recommendation"
+                is_roman_urdu = any(token in lower for token in ("hai", "hain", "kar do", "chahiye", "mujhe", "aik", "ek"))
+                if is_roman_urdu:
+                    reply = (
+                        f'Zabardast choice! 🔥 {quantity} × {item["name"]} cart mein add kar di. '
+                        f'{pairing["sensory_copy"]} {suggested["name"]} PKR {pairing["price"]:,.0f} ka hai. '
+                        'Saath laga doon?'
+                    )
+                else:
+                    reply = (
+                        f'Great choice! {quantity} × {item["name"]} is in your cart. '
+                        f'{pairing["sensory_copy"]} Would you like to add {suggested["name"]} '
+                        f'for PKR {pairing["price"]:,.0f}?'
+                    )
             else:
                 session["stage"] = "awaiting_confirmation"
-                reply = f'Added {item["name"]}. Would you like to place your order?'
+                reply = f'Added {quantity} × {item["name"]}. Would you like to review your order?'
         elif lower in NO:
             session["stage"] = "ordering"
             reply = "No problem. What else can I get for you?"
