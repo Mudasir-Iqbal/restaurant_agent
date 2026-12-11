@@ -90,7 +90,8 @@ def get_smart_pairing(db, ordered_item, branch, exclude_ids=None, customer_messa
         if price is None:
             continue
         score = sum(3 for key in keywords if key in name)
-        if preferences["budget"] is not None and float(price) > preferences["budget"]:
+        budget = preferences.get("budget")
+        if budget is not None and float(price) > float(budget):
             score -= 5
         if preferences.get("group_size") and preferences["group_size"] >= 3 and any(k in name for k in ("platter", "family", "large")):
             score += 2
