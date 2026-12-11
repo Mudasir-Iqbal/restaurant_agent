@@ -1,6 +1,8 @@
-from fastapi import APIRouter, HTTPException
+import hmac
+from fastapi import APIRouter, HTTPException, Header
 from pydantic import BaseModel, Field
 from app.db.mongo import get_database
+from app.core.config import ADMIN_API_TOKEN
 from app.services.chat_service import handle_chat, get_session, reset_session
 from app.services.menu_service import get_branch_price
 
@@ -44,7 +46,7 @@ def chat(body: ChatRequest):
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
     except Exception as exc:
-        raise HTTPException(500, "Chat processing failed: " + str(exc))
+        raise HTTPException(500, "Chat processing failed. Please retry shortly.")
 
 @router.get("/session/{session_id}")
 def session_state(session_id: str):
@@ -61,7 +63,9 @@ def session_reset(session_id: str):
         raise HTTPException(503, str(exc))
 
 @router.get("/orders")
-def orders(limit: int = 20):
+def orders(limit: int = 20, x_admin_token: str | None = Header(default=None)):
+    if not ADMIN_API_TOKEN or not x_admin_token or not hmac.compare_digest(x_admin_token, ADMIN_API_TOKEN):
+        raise HTTPException(status_code=401, detail="Administrator authentication required.")
     try:
         db = get_database()
         result = list(db["orders"].find().sort("created_at", -1).limit(min(max(limit, 1), 100)))
