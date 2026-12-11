@@ -1,4 +1,6 @@
 import hmac
+import hashlib
+from pymongo import ReturnDocument
 from fastapi import APIRouter, HTTPException, Header
 from pydantic import BaseModel, Field
 from app.db.mongo import get_database
@@ -7,6 +9,20 @@ from app.services.chat_service import handle_chat, get_session, reset_session
 from app.services.menu_service import get_branch_price
 
 router = APIRouter(prefix="/api")
+
+def _authorize_session(db, session_id: str, session_token: str):
+    if not session_token or len(session_token) < 32:
+        raise HTTPException(status_code=401, detail="A valid session credential is required.")
+    digest = hashlib.sha256(session_token.encode("utf-8")).hexdigest()
+    session = db["chat_sessions"].find_one_and_update(
+        {"_id": session_id},
+        {"$setOnInsert": {"session_token_hash": digest}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    stored = session.get("session_token_hash")
+    if not stored or not hmac.compare_digest(stored, digest):
+        raise HTTPException(status_code=403, detail="This session credential is not authorized.")
 
 class ChatRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=100)
@@ -40,25 +56,31 @@ def menu(branch: str = "PECHS", category: str | None = None, q: str | None = Non
         raise HTTPException(503, str(exc))
 
 @router.post("/chat")
-def chat(body: ChatRequest):
+def chat(body: ChatRequest, x_session_token: str | None = Header(default=None, alias="X-Session-Token")):
     try:
-        return handle_chat(get_database(), body.session_id, body.message, body.branch)
+        db = get_database()
+        _authorize_session(db, body.session_id, x_session_token or "")
+        return handle_chat(db, body.session_id, body.message, body.branch)
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
     except Exception as exc:
         raise HTTPException(500, "Chat processing failed. Please retry shortly.")
 
 @router.get("/session/{session_id}")
-def session_state(session_id: str):
+def session_state(session_id: str, x_session_token: str | None = Header(default=None, alias="X-Session-Token")):
     try:
-        return get_session(get_database(), session_id)
+        db = get_database()
+        _authorize_session(db, session_id, x_session_token or "")
+        return get_session(db, session_id)
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
 
 @router.post("/session/{session_id}/reset")
-def session_reset(session_id: str):
+def session_reset(session_id: str, x_session_token: str | None = Header(default=None, alias="X-Session-Token")):
     try:
-        return reset_session(get_database(), session_id)
+        db = get_database()
+        _authorize_session(db, session_id, x_session_token or "")
+        return reset_session(db, session_id)
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
 
