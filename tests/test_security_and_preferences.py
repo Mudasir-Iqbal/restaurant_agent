@@ -113,6 +113,12 @@ class RecommendationIntelligenceTests(unittest.TestCase):
         self.assertIn(result["item"]["_id"], {"drink-1", "drink-2"})
         self.assertGreater(result["price"], 0)
 
+    def test_pairing_handles_empty_persisted_preferences(self):
+        result = get_smart_pairing(
+            self.db, self.biryani, "PECHS", customer_preferences={}
+        )
+        self.assertIsNotNone(result)
+
     def test_declined_pairing_is_excluded_from_next_recommendation(self):
         result = get_smart_pairing(self.db, self.biryani, "PECHS", exclude_ids=["drink-1"])
         self.assertIsNotNone(result)
