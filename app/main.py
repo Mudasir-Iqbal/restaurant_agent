@@ -2,11 +2,15 @@ import os
 import subprocess
 import sys
 import threading
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Request
+from starlette.responses import JSONResponse
 
 from app.api.routes import router
 from app.core.config import APP_NAME, FRONTEND_ORIGINS
@@ -63,6 +67,22 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=APP_NAME, version="1.0.0", lifespan=lifespan)
+
+# In-process abuse guard. Use a shared Redis limiter before running multiple replicas.
+_rate_buckets = defaultdict(deque)
+@app.middleware("http")
+async def basic_rate_limit(request: Request, call_next):
+    if request.url.path == "/api/chat":
+        now = time.monotonic()
+        key = request.client.host if request.client else "unknown"
+        bucket = _rate_buckets[key]
+        while bucket and now - bucket[0] > 60:
+            bucket.popleft()
+        if len(bucket) >= 30:
+            return JSONResponse({"detail": "Too many chat requests. Please wait a minute."}, status_code=429)
+        bucket.append(now)
+    return await call_next(request)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in FRONTEND_ORIGINS if origin.strip()],
