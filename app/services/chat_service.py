@@ -128,7 +128,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     elif lower in {_clean(x) for x in CONFIRM}:
         if removed_items:
             removed = ", ".join(removed_items)
-            reply = "I have not submitted the order. After switching to " + branch + ", these items were unavailable and removed: " + removed + ". Please review the updated cart and confirm again."
+            reply = ("Order submit nahi hua. " + branch + " branch par yeh items available nahi thay, is liye cart se remove kar diye: " + removed + ". Updated cart check karke dobara confirm karein." if is_roman_urdu else "I have not submitted the order. After switching to " + branch + ", these items were unavailable and removed: " + removed + ". Please review the updated cart and confirm again.")
             removed_items = []
         elif not cart:
             reply = (is_roman_urdu ? "\"Aapka cart khaali hai. Pehle batayein kya order karna chahenge.\"" : "Your cart is empty. Tell me what you'd like to order first.")
@@ -144,7 +144,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             session["suggested_kind"] = None
             session["declined_suggestions"] = []
             session["upsell_offered"] = []
-            reply = f'Your order is placed! Order #{str(result.inserted_id)[-6:].upper()} for PKR {total:,}. The restaurant team can now process it.'
+            reply = (f'Aapka order place ho gaya hai! Order #{str(result.inserted_id)[-6:].upper()}, total PKR {total:,}. Restaurant team ab isay process kar sakti hai.' if is_roman_urdu else f'Your order is placed! Order #{str(result.inserted_id)[-6:].upper()} for PKR {total:,}. The restaurant team can now process it.')
             session["last_order_id"] = str(result.inserted_id)
 
     elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and _is_no(lower):
