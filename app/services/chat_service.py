@@ -8,11 +8,16 @@ YES = {"yes", "y", "yeah", "yep", "yup", "haan", "han", "jee", "ji", "yes please
 NO = {"no", "n", "nope", "nahi", "nahin", "skip", "no thanks", "rehne do"}
 CONFIRM = {"confirm", "place order", "finalize", "confirm order", "order confirm", "haan place kar do", "done"}
 
+def _clean(value):
+    return re.sub(r"[^a-z0-9\\s]", " ", (value or "").casefold()).strip()
+
 def _is_yes(value):
-    return value in YES or value.startswith(("yes ", "yeah ", "haan ", "han ", "jee "))
+    value = _clean(value)
+    return value in YES or value.startswith(("yes ", "yeah ", "yep ", "haan ", "han ", "jee ", "add it", "add kar do"))
 
 def _is_no(value):
-    return value in NO or value.startswith(("no ", "nahi ", "nahin ", "rehne do", "skip "))
+    value = _clean(value)
+    return value in NO or value.startswith(("no ", "nope ", "nahi ", "nahin ", "rehne do", "skip "))
 
 def _is_greeting(value):
     # Match greeting words, not arbitrary substrings (e.g. "hi" inside "chicken").
@@ -30,7 +35,7 @@ def _add_item(cart, item, price, quantity=1):
 
 def handle_chat(db, session_id, message, requested_branch="PECHS"):
     text = message.strip()
-    lower = text.lower()
+    lower = _clean(text)
     if not text:
         return {"reply": "Send me a message and I'll help with your order.", "cart": [], "subtotal_pkr": 0}
 
@@ -54,7 +59,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
     stage = session.get("stage", "ordering")
     reply = ""
 
-    if lower in CONFIRM:
+    if lower in {_clean(x) for x in CONFIRM}:
         if not cart:
             reply = "Your cart is empty. Tell me what you'd like to order first."
         else:
@@ -74,7 +79,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         session["stage"] = "awaiting_confirmation"
         reply = "No problem, we will keep it as it is. Would you like to review your order?"
 
-    elif any(word in lower for word in ("raita", "chaas", "chass")):
+    elif any(re.search(r"\\b" + word + r"\\b", lower) for word in ("raita", "chaas", "chass")) and not re.search(r"\\b(no|not|dont|do not|nahi|nahin)\\b.{0,20}\\b(raita|chaas|chass)\\b", lower):
         match = find_menu_item(db, "raita", branch)
         if match:
             _add_item(cart, match[0], match[1])
@@ -96,18 +101,8 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             if price is not None:
                 _add_item(cart, suggested, price)
                 session["suggested_item_id"] = None
-                if stage == "awaiting_dessert":
-                    session["stage"] = "awaiting_confirmation"
-                    reply = f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. Shall I place the order?'
-                else:
-                    dessert = get_recommendation(db, "Desserts", branch, [line["menu_item_id"] for line in cart])
-                    if dessert:
-                        session["suggested_item_id"] = dessert[0]["_id"]
-                        session["stage"] = "awaiting_dessert"
-                        reply = f'Added {suggested["name"]}. Would you like {dessert[0]["name"]} for PKR {dessert[1]:,} as dessert?'
-                    else:
-                        session["stage"] = "awaiting_confirmation"
-                        reply = "Added. Would you like me to place your order?"
+                session["stage"] = "awaiting_confirmation"
+                reply = f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. Would you like to review your order?'
             else:
                 session["stage"] = "ordering"
                 reply = "That item isn't available at this branch. What else can I get for you?"
@@ -163,8 +158,9 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             else:
                 session["stage"] = "awaiting_confirmation"
                 reply = f'Added {quantity} × {item["name"]}. Would you like to review your order?'
-        elif lower in NO:
+        elif _is_no(lower):
             session["stage"] = "ordering"
+            session["suggested_item_id"] = None
             reply = "No problem. What else can I get for you?"
         else:
             reply = grounded_menu_answer(db, text, branch, session.get("history")) or "I can help you browse the menu and place an order. Try an item name such as Chicken Biryani, or ask me to show the menu."
