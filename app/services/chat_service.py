@@ -81,11 +81,33 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         session["upsell_offered"].append("dessert")
         return f'Finish on a sweet note? {dessert_item["name"]} is available for PKR {dessert_price:,.0f}. Shall I add one?'
 
-    if re.search(r"\\b(cancel|cancellation|cancel order|cancel my order)\\b", lower):
-        order = db["orders"].find_one(
-            {"session_id": session_id},
-            sort=[("created_at", -1)],
-        )
+    if re.search(r"\\b(cancel|cancellation)\\b", lower):
+        # Draft carts can be edited freely; the 5-minute limit applies only
+        # after explicit order confirmation.
+        cancel_match = re.search(r"\\bcancel\\s+(?:my\\s+)?(.+)$", lower)
+        target = cancel_match.group(1).strip() if cancel_match else ""
+        if cart:
+            if not target or target in {"order", "my order", "everything", "all"}:
+                cart = []
+                reply = "I've cleared your unconfirmed cart. What would you like instead?"
+            else:
+                kept, removed = [], []
+                for line in cart:
+                    item_name = _clean(line.get("name", ""))
+                    if target in item_name or item_name in target:
+                        removed.append(line.get("name", "this item"))
+                    else:
+                        kept.append(line)
+                if removed:
+                    cart = kept
+                    reply = "I've removed " + ", ".join(removed) + " from your unconfirmed cart."
+                else:
+                    reply = "I couldn't find that item in your current cart. Please check the item name."
+        else:
+            order = db["orders"].find_one(
+                {"session_id": session_id},
+                sort=[("created_at", -1)],
+            )
         if not order or order.get("status") != "placed":
             reply = "There is no active placed order to cancel."
         else:
