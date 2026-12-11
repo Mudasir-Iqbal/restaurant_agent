@@ -33,7 +33,7 @@ def _add_item(cart, item, price, quantity=1):
             return
     cart.append({"menu_item_id": item["_id"], "name": item["name"], "quantity": quantity, "unit_price_pkr": price})
 
-def handle_chat(db, session_id, message, requested_branch="PECHS"):
+def handle_chat(db, session_id, message, requested_branch="PECHS", response_language="en"):
     text = message.strip()
     lower = _clean(text)
     if not text:
@@ -236,7 +236,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
                 session["suggested_kind"] = "pairing"
                 session["stage"] = "awaiting_recommendation"
                 session["upsell_offered"].append("pairing")
-                is_roman_urdu = any(token in lower for token in ("hai", "hain", "kar do", "chahiye", "mujhe", "aik", "ek"))
+                is_roman_urdu = response_language == "roman_urdu" or any(token in lower for token in ("hai", "hain", "kar do", "chahiye", "mujhe", "aik", "ek"))
                 if is_roman_urdu:
                     reply = (
                         f'Zabardast choice! 🔥 {quantity} × {item["name"]} cart mein add kar di. '
