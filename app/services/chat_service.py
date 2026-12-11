@@ -14,6 +14,10 @@ def _is_yes(value):
 def _is_no(value):
     return value in NO or value.startswith(("no ", "nahi ", "nahin ", "rehne do", "skip "))
 
+def _is_greeting(value):
+    # Match greeting words, not arbitrary substrings (e.g. "hi" inside "chicken").
+    return bool(re.search(r"\\b(?:hello|hi|hey|salam|assalam)(?:-o-alaikum)?\\b", value))
+
 def _cart_total(cart):
     return sum(line["unit_price_pkr"] * line["quantity"] for line in cart)
 
@@ -124,7 +128,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
         reply = "Here are a few customer-friendly picks from the available menu:\n" + "\n".join(lines) + "\nTell me which one sounds good."
 
-    elif any(greet in lower for greet in ("hello", "hi", "salam", "assalam")):
+    elif _is_greeting(lower):
         reply = "Assalam-o-alaikum! Welcome to Urban Tandoor. I'm your virtual waiter. What are you in the mood for today?"
 
     else:
