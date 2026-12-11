@@ -25,6 +25,19 @@ SENSORY_COPY = {
     "pancake": "Soft pancakes coffee ke saath achhe rahenge.",
 }
 
+SENSORY_COPY_EN = {
+    "naan": "Warm naan makes a lovely pairing with this dish.",
+    "roti": "Warm roti is a simple way to complete the meal.",
+    "fries": "Crispy fries make this a more satisfying combo.",
+    "drink": "A chilled drink is a refreshing side for this meal.",
+    "margarita": "A chilled mint margarita makes a refreshing pairing.",
+    "lassi": "A chilled lassi pairs nicely with this meal.",
+    "shake": "A creamy shake makes a satisfying addition.",
+    "paratha": "A warm paratha goes nicely with tea.",
+    "french toast": "French toast is a lovely option alongside tea or coffee.",
+    "pancake": "Soft pancakes pair nicely with coffee.",
+}
+
 def _normal(value):
     return re.sub(r"[^a-z0-9 ]+", " ", (value or "").casefold()).strip()
 
@@ -75,4 +88,5 @@ def get_smart_pairing(db, ordered_item, branch, exclude_ids=None, customer_messa
     score, price, _, selected = ranked[0]
     selected_name = _normal(selected.get("name", ""))
     sensory = next((copy for key, copy in SENSORY_COPY.items() if key in selected_name), "Ye item aapke order ke saath achha complement karega.")
-    return {"item": selected, "price": price, "sensory_copy": sensory, "reason": "menu_pairing"}
+    sensory_en = next((copy for key, copy in SENSORY_COPY_EN.items() if key in selected_name), "This item complements your order nicely.")
+    return {"item": selected, "price": price, "sensory_copy": sensory, "sensory_copy_en": sensory_en, "reason": "menu_pairing"}
