@@ -81,7 +81,28 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         session["upsell_offered"].append("dessert")
         return f'Finish on a sweet note? {dessert_item["name"]} is available for PKR {dessert_price:,.0f}. Shall I add one?'
 
-    if lower in {_clean(x) for x in CONFIRM}:
+    if re.search(r"\\b(cancel|cancellation|cancel order|cancel my order)\\b", lower):
+        order = db["orders"].find_one(
+            {"session_id": session_id, "status": "placed"},
+            sort=[("created_at", -1)],
+        )
+        if not order:
+            reply = "There is no active placed order to cancel."
+        else:
+            created_at = order.get("created_at")
+            now = datetime.now(timezone.utc)
+            if created_at and created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=timezone.utc)
+            elapsed = now - created_at if created_at else None
+            if elapsed is not None and 0 <= elapsed.total_seconds() <= 300:
+                db["orders"].update_one(
+                    {"_id": order["_id"], "status": "placed"},
+                    {"$set": {"status": "cancelled", "cancelled_at": now}},
+                )
+                reply = "Your order has been cancelled. The cancellation was requested within the 5-minute window."
+            else:
+                reply = "Sorry, the 5-minute cancellation window has expired. This order can no longer be cancelled."
+    elif lower in {_clean(x) for x in CONFIRM}:
         if removed_items:
             removed = ", ".join(removed_items)
             reply = "I have not submitted the order. After switching to " + branch + ", these items were unavailable and removed: " + removed + ". Please review the updated cart and confirm again."
