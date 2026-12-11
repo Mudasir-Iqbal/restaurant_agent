@@ -68,9 +68,11 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
 
     def offer_dessert():
         if "dessert" in session["upsell_offered"]:
+            session["stage"] = "awaiting_confirmation"
             return None
         dessert = get_recommendation(db, "dessert", branch, [line["menu_item_id"] for line in cart])
         if not dessert:
+            session["stage"] = "awaiting_confirmation"
             return None
         dessert_item, dessert_price = dessert
         session["suggested_item_id"] = dessert_item["_id"]
