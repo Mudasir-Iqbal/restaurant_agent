@@ -4,6 +4,7 @@ from app.core.config import ROOT_DIR
 
 DATASET = ROOT_DIR / "data" / "json" / "Urban_Tandoor_Complete_Menu_Catalog.json"
 
+
 def build_menu_documents():
     if not DATASET.exists():
         raise FileNotFoundError("Menu dataset is missing: " + str(DATASET))
@@ -33,6 +34,7 @@ def build_menu_documents():
             })
         documents.append({
             "_id": item["Menu_ID"],
+            "item_id": item["Menu_ID"],
             "name": item["Item_Name"],
             "category": item.get("Category", "Other"),
             "description": item.get("Description", ""),
@@ -49,22 +51,30 @@ def build_menu_documents():
         })
     return documents
 
+
 def seed_menu_if_empty(db):
+    """Idempotently add missing catalog items without overwriting admin-edited menu data."""
     collection = db["menu_items"]
     collection.create_index([("name", "text"), ("category", "text")], name="menu_text_search")
     collection.create_index("is_orderable")
-    if collection.count_documents({}) == 0:
-        docs = build_menu_documents()
-        if docs:
-            collection.insert_many(docs)
-        return len(docs)
-    return 0
+
+    inserted = 0
+    for document in build_menu_documents():
+        result = collection.update_one(
+            {"_id": document["_id"]},
+            {"$setOnInsert": document, "$set": {"item_id": document["_id"]}},
+            upsert=True,
+        )
+        inserted += int(result.upserted_id is not None)
+    return inserted
+
 
 def get_branch_price(item, branch_name):
     for branch in item.get("branches", []):
         if branch.get("name", "").lower() == branch_name.lower() and branch.get("enabled_for_order"):
             return branch.get("price_pkr", item.get("base_price_pkr", 0))
     return None
+
 
 def find_menu_item(db, query, branch_name="PECHS"):
     query = query.lower().strip()
@@ -92,6 +102,7 @@ def find_menu_item(db, query, branch_name="PECHS"):
     matches.sort(key=lambda x: (x[0], x[1]["name"]), reverse=True)
     _, item, price = matches[0]
     return item, price
+
 
 def get_recommendation(db, category, branch_name, exclude_ids=None):
     exclude_ids = exclude_ids or []
