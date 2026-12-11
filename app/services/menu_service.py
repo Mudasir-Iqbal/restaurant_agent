@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+
+from pymongo import UpdateOne
 from app.core.config import ROOT_DIR
 
 DATASET = ROOT_DIR / "data" / "json" / "Urban_Tandoor_Complete_Menu_Catalog.json"
@@ -58,65 +60,16 @@ def seed_menu_if_empty(db):
     collection.create_index([("name", "text"), ("category", "text")], name="menu_text_search")
     collection.create_index("is_orderable")
 
-    inserted = 0
-    for document in build_menu_documents():
-        result = collection.update_one(
+    operations = [
+        UpdateOne(
             {"_id": document["_id"]},
             {"$setOnInsert": document},
             upsert=True,
         )
-        collection.update_one(
-            {"_id": document["_id"]},
-            {"$set": {"item_id": document["_id"]}},
-        )
-        inserted += int(result.upserted_id is not None)
-    return inserted
+        for document in build_menu_documents()
+    ]
+    if not operations:
+        return 0
+    result = collection.bulk_write(operations, ordered=False)
+    return len(result.upserted_ids)
 
-
-def get_branch_price(item, branch_name):
-    for branch in item.get("branches", []):
-        if branch.get("name", "").lower() == branch_name.lower() and branch.get("enabled_for_order"):
-            return branch.get("price_pkr", item.get("base_price_pkr", 0))
-    return None
-
-
-def find_menu_item(db, query, branch_name="PECHS"):
-    query = query.lower().strip()
-    if not query:
-        return None
-    items = list(db["menu_items"].find({"is_orderable": True}))
-    matches = []
-    for item in items:
-        name = item["name"].lower()
-        if name in query or query in name:
-            price = get_branch_price(item, branch_name)
-            if price is not None:
-                matches.append((len(name), item, price))
-    if not matches:
-        words = [w for w in query.replace(",", " ").split() if len(w) > 2]
-        for item in items:
-            name_words = set(item["name"].lower().split())
-            overlap = len(set(words) & name_words)
-            if overlap >= max(1, min(2, len(name_words))):
-                price = get_branch_price(item, branch_name)
-                if price is not None:
-                    matches.append((overlap, item, price))
-    if not matches:
-        return None
-    matches.sort(key=lambda x: (x[0], x[1]["name"]), reverse=True)
-    _, item, price = matches[0]
-    return item, price
-
-
-def get_recommendation(db, category, branch_name, exclude_ids=None):
-    exclude_ids = exclude_ids or []
-    items = list(db["menu_items"].find({
-        "is_orderable": True,
-        "category": {"$regex": category, "$options": "i"},
-        "_id": {"$nin": exclude_ids},
-    }))
-    for item in items:
-        price = get_branch_price(item, branch_name)
-        if price is not None:
-            return item, price
-    return None
