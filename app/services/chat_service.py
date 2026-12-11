@@ -153,7 +153,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
                 else:
                     reply = (
                         f'Great choice! {quantity} × {item["name"]} is in your cart. '
-                        f'{pairing["sensory_copy"]} Would you like to add {suggested["name"]} '
+                        f'{pairing["sensory_copy_en"]} Would you like to add {suggested["name"]} '
                         f'for PKR {pairing["price"]:,.0f}?'
                     )
             else:
