@@ -16,7 +16,7 @@ def _is_no(value):
 
 def _is_greeting(value):
     # Match greeting words, not arbitrary substrings (e.g. "hi" inside "chicken").
-    return bool(re.search(r"\\b(?:hello|hi|hey|salam|assalam)(?:-o-alaikum)?\\b", value))
+    return bool(re.search(r"\b(?:hello|hi|hey|salam|assalam)(?:-o-alaikum)?\b", value))
 
 def _cart_total(cart):
     return sum(line["unit_price_pkr"] * line["quantity"] for line in cart)
