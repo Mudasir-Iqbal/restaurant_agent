@@ -204,15 +204,15 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     elif any(word in lower for word in ("menu", "what do you have", "show items", "kya available")):
         items = list(db["menu_items"].find({"is_orderable": True}).limit(8))
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
-        reply = "Here are a few items available at " + branch + ":\n" + "\n".join(lines) + "\nTell me what you'd like."
+        reply = (branch + " branch par yeh items available hain:\n" + "\n".join(lines) + "\nAap kya try karna pasand karein ge?" if is_roman_urdu else "Here are a few items available at " + branch + ":\n" + "\n".join(lines) + "\nTell me what you'd like.")
 
     elif "recommend" in lower or "suggest" in lower:
         items = list(db["menu_items"].find({"is_orderable": True}).limit(5))
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
-        reply = "Here are a few customer-friendly picks from the available menu:\n" + "\n".join(lines) + "\nTell me which one sounds good."
+        reply = ("Menu se yeh options achay rahenge:\n" + "\n".join(lines) + "\nAapke taste aur budget ke mutabiq bhi suggest kar sakta hoon. Aapko spicy pasand hai ya mild?" if is_roman_urdu else "Here are a few good options from the available menu:\n" + "\n".join(lines) + "\nI can narrow these down to your taste and budget. Do you prefer spicy or mild?")
 
     elif _is_greeting(lower):
-        reply = "Assalam-o-alaikum! Welcome to Urban Tandoor. I'm your virtual waiter. What are you in the mood for today?"
+        reply = "Assalam-o-alaikum! Urban Tandoor mein khush aamdeed. Main aapka waiter hoon. Aaj kya khanay ka dil hai?" if is_roman_urdu else "Assalam-o-alaikum! Welcome to Urban Tandoor. I'm your waiter. What are you in the mood for today?"
 
     else:
         match = find_menu_item(db, text, branch)
@@ -241,13 +241,13 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                     reply = (
                         f'Zabardast choice! 🔥 {quantity} × {item["name"]} cart mein add kar di. '
                         f'{pairing["sensory_copy"]} {suggested["name"]} PKR {pairing["price"]:,.0f} ka hai. '
-                        'Isay saath add kar doon?'
+                        f'{suggested["name"]} aapki {item["name"]} ke saath achhi pairing rahegi. Isay bhi saath rakh dein?'
                     )
                 else:
                     reply = (
                         f'Great choice! {quantity} × {item["name"]} is in your cart. '
                         f'{pairing["sensory_copy_en"]} Would you like to add {suggested["name"]} '
-                        f'for PKR {pairing["price"]:,.0f}? It would round off your meal nicely. Shall I add it?'
+                        f'for PKR {pairing["price"]:,.0f}. It would round off your meal nicely. Shall I include it with your order?'
                     )
             else:
                 session["stage"] = "awaiting_confirmation"
