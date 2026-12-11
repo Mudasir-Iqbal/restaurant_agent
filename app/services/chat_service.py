@@ -42,7 +42,8 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
     sessions = db["chat_sessions"]
     session = sessions.find_one({"_id": session_id}) or {
         "_id": session_id, "branch": requested_branch, "cart": [],
-        "stage": "ordering", "suggested_item_id": None, "history": [], "preferences": {},
+        "stage": "ordering", "suggested_item_id": None, "suggested_kind": None,
+        "declined_suggestions": [], "upsell_offered": [], "history": [], "preferences": {},
     }
     session["preferences"] = merge_preferences(session.get("preferences"), text)
     branch = requested_branch if requested_branch in {"PECHS", "Gulshan-e-Iqbal"} else session.get("branch", "PECHS")
@@ -61,7 +62,22 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         cart = retained
     session["branch"] = branch
     stage = session.get("stage", "ordering")
+    session.setdefault("declined_suggestions", [])
+    session.setdefault("upsell_offered", [])
     reply = ""
+
+    def offer_dessert():
+        if "dessert" in session["upsell_offered"]:
+            return None
+        dessert = get_recommendation(db, "dessert", branch, [line["menu_item_id"] for line in cart])
+        if not dessert:
+            return None
+        dessert_item, dessert_price = dessert
+        session["suggested_item_id"] = dessert_item["_id"]
+        session["suggested_kind"] = "dessert"
+        session["stage"] = "awaiting_dessert"
+        session["upsell_offered"].append("dessert")
+        return f'Finish on a sweet note? {dessert_item["name"]} is available for PKR {dessert_price:,.0f}. Shall I add one?'
 
     if lower in {_clean(x) for x in CONFIRM}:
         if removed_items:
@@ -79,13 +95,25 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             session["cart"] = []
             session["stage"] = "ordering"
             session["suggested_item_id"] = None
+            session["suggested_kind"] = None
+            session["declined_suggestions"] = []
+            session["upsell_offered"] = []
             reply = f'Your order is placed! Order #{str(result.inserted_id)[-6:].upper()} for PKR {total:,}. The restaurant team can now process it.'
             session["last_order_id"] = str(result.inserted_id)
 
     elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and _is_no(lower):
+        declined_id = session.get("suggested_item_id")
+        if declined_id and declined_id not in session["declined_suggestions"]:
+            session["declined_suggestions"].append(declined_id)
+        declined_kind = session.get("suggested_kind") or ("dessert" if stage == "awaiting_dessert" else "pairing")
         session["suggested_item_id"] = None
-        session["stage"] = "awaiting_confirmation"
-        reply = "No problem, we will keep it as it is. Would you like to review your order?"
+        session["suggested_kind"] = None
+        if declined_kind != "dessert":
+            dessert_reply = offer_dessert()
+            reply = "No problem, I'll leave that out. " + (dessert_reply or "Would you like to review your order?")
+        else:
+            session["stage"] = "awaiting_confirmation"
+            reply = "No problem, I'll leave dessert out. Would you like to review your order?"
 
     elif any(re.search(r"\b" + word + r"\b", lower) for word in ("raita", "chaas", "chass")) and not find_menu_item(db, text, branch) and not re.search(r"\b(no|not|dont|don t|do not|nahi|nahin)\b.{0,20}\b(raita|chaas|chass)\b", lower):
         match = find_menu_item(db, "raita", branch)
@@ -108,9 +136,15 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             price = get_branch_price(suggested, branch)
             if price is not None:
                 _add_item(cart, suggested, price)
+                accepted_kind = session.get("suggested_kind") or "pairing"
                 session["suggested_item_id"] = None
-                session["stage"] = "awaiting_confirmation"
-                reply = f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. Would you like to review your order?'
+                session["suggested_kind"] = None
+                if accepted_kind != "dessert":
+                    dessert_reply = offer_dessert()
+                    reply = f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. ' + (dessert_reply or "Would you like to review your order?")
+                else:
+                    session["stage"] = "awaiting_confirmation"
+                    reply = f'Added {suggested["name"]}. Your subtotal is PKR {_cart_total(cart):,}. Would you like to review your order?'
             else:
                 session["stage"] = "ordering"
                 reply = "That item isn't available at this branch. What else can I get for you?"
@@ -143,16 +177,20 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             word_qty = next((count for word, count in word_quantities.items() if re.search(r"\b" + word + r"\b", lower)), None)
             quantity = max(1, min(20, int(qty_match.group(1)))) if qty_match else (word_qty or 1)
             _add_item(cart, item, price, quantity)
-            pairing = get_smart_pairing(
-                db, item, branch,
-                [line["menu_item_id"] for line in cart],
-                customer_message=text,
-                customer_preferences=session.get("preferences", {}),
-            )
+            pairing = None
+            if "pairing" not in session["upsell_offered"]:
+                pairing = get_smart_pairing(
+                    db, item, branch,
+                    [line["menu_item_id"] for line in cart] + session["declined_suggestions"],
+                    customer_message=text,
+                    customer_preferences=session.get("preferences", {}),
+                )
             if pairing:
                 suggested = pairing["item"]
                 session["suggested_item_id"] = suggested["_id"]
+                session["suggested_kind"] = "pairing"
                 session["stage"] = "awaiting_recommendation"
+                session["upsell_offered"].append("pairing")
                 is_roman_urdu = any(token in lower for token in ("hai", "hain", "kar do", "chahiye", "mujhe", "aik", "ek"))
                 if is_roman_urdu:
                     reply = (
