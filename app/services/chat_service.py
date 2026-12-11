@@ -79,7 +79,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         session["stage"] = "awaiting_confirmation"
         reply = "No problem, we will keep it as it is. Would you like to review your order?"
 
-    elif any(re.search(r"\b" + word + r"\\b", lower) for word in ("raita", "chaas", "chass")) and not re.search(r"\\b(no|not|dont|do not|nahi|nahin)\\b.{0,20}\\b(raita|chaas|chass)\\b", lower):
+    elif any(re.search(r"\b" + word + r"\b", lower) for word in ("raita", "chaas", "chass")) and not find_menu_item(db, text, branch) and not re.search(r"\b(no|not|dont|don t|do not|nahi|nahin)\b.{0,20}\b(raita|chaas|chass)\b", lower):
         match = find_menu_item(db, "raita", branch)
         if match:
             _add_item(cart, match[0], match[1])
