@@ -9,9 +9,9 @@ export async function getMenu(branch: string): Promise<MenuItem[]> {
   return (await response.json()).items;
 }
 
-export async function sendMessage(sessionId: string, message: string, branch: string) {
+export async function sendMessage(sessionId: string, sessionToken: string, message: string, branch: string) {
   const response = await fetch(API_BASE + "/api/chat", {
-    method: "POST", headers: { "Content-Type": "application/json" },
+    method: "POST", headers: { "Content-Type": "application/json", "X-Session-Token": sessionToken },
     body: JSON.stringify({ session_id: sessionId, message, branch }),
   });
   const data = await response.json();
@@ -19,14 +19,14 @@ export async function sendMessage(sessionId: string, message: string, branch: st
   return data as { reply: string; cart: CartLine[]; subtotal_pkr: number; branch: string; stage: string };
 }
 
-export async function getSession(sessionId: string) {
-  const response = await fetch(API_BASE + "/api/session/" + encodeURIComponent(sessionId));
+export async function getSession(sessionId: string, sessionToken: string) {
+  const response = await fetch(API_BASE + "/api/session/" + encodeURIComponent(sessionId), { headers: { "X-Session-Token": sessionToken } });
   if (!response.ok) throw new Error("Could not restore your session");
   return response.json() as Promise<{ cart: CartLine[]; subtotal_pkr: number; history: {role: string; text: string}[]; branch: string }>;
 }
 
-export async function resetSession(sessionId: string) {
-  await fetch(API_BASE + "/api/session/" + encodeURIComponent(sessionId) + "/reset", { method: "POST" });
+export async function resetSession(sessionId: string, sessionToken: string) {
+  await fetch(API_BASE + "/api/session/" + encodeURIComponent(sessionId) + "/reset", { method: "POST", headers: { "X-Session-Token": sessionToken } });
 }
 
 export async function getHealth() {
