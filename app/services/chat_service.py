@@ -64,7 +64,11 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
     reply = ""
 
     if lower in {_clean(x) for x in CONFIRM}:
-        if not cart:
+        if removed_items:
+            removed = ", ".join(removed_items)
+            reply = "I have not submitted the order. After switching to " + branch + ", these items were unavailable and removed: " + removed + ". Please review the updated cart and confirm again."
+            removed_items = []
+        elif not cart:
             reply = "Your cart is empty. Tell me what you'd like to order first."
         else:
             total = _cart_total(cart)
