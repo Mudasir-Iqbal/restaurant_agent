@@ -57,7 +57,7 @@ def _retrieve_knowledge(db, question):
         return []
 
 
-def grounded_menu_answer(db, question, branch, history=None):
+def grounded_menu_answer(db, question, branch, history=None, response_language="en"):
     if _client is None:
         return None
 
@@ -82,7 +82,7 @@ def grounded_menu_answer(db, question, branch, history=None):
     )
 
     prompt = f"""You are a warm, concise restaurant waiter for Urban Tandoor & Grill.
-Use the same language as the customer (English or Roman Urdu). Sound like a warm, attentive human waiter: natural, concise, friendly, and never robotic.
+Reply strictly in {"Roman Urdu" if response_language == "roman_urdu" else "English"}, regardless of the language used in the customer's latest message. Sound like a warm, attentive human waiter: natural, concise, friendly, and never robotic.
 Understand the customer's intent and conversational context before answering. Carry forward stated taste preferences (spicy, mild, creamy), budget, group size, and previous choices from RECENT CONVERSATION when relevant. If the request is ambiguous, ask only one short, useful clarification question instead of guessing.
 Use sensory food language only when it is a reasonable description of the listed dish; do not invent preparation details or claim food is freshly made, popular, scarce, or a bestseller without verified data.
 Do not upsell in every reply. Offer at most one relevant complementary suggestion when it genuinely improves the meal, and respect a decline without repeating the offer.
