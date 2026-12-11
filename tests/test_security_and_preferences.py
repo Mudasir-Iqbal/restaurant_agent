@@ -71,10 +71,6 @@ class PreferenceMemoryTests(unittest.TestCase):
         self.assertEqual(second["group_size"], 4)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FakeMenuCursor(list):
     def limit(self, count):
         return FakeMenuCursor(self[:count])
@@ -125,3 +121,7 @@ class RecommendationIntelligenceTests(unittest.TestCase):
     def test_no_pairing_is_returned_when_all_options_were_declined(self):
         result = get_smart_pairing(self.db, self.biryani, "PECHS", exclude_ids=["drink-1", "drink-2"])
         self.assertIsNone(result)
+
+
+if __name__ == "__main__":
+    unittest.main()
