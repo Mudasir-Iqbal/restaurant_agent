@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timezone
 from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
 from app.services.llm_service import grounded_menu_answer
-from app.services.recommendation_service import get_smart_pairing
+from app.services.recommendation_service import get_smart_pairing, merge_preferences
 
 YES = {"yes", "y", "yeah", "yep", "yup", "haan", "han", "jee", "ji", "yes please", "haan please", "han please", "add it", "add kar do", "kar do"}
 NO = {"no", "n", "nope", "nahi", "nahin", "skip", "no thanks", "rehne do"}
@@ -42,10 +42,12 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
     sessions = db["chat_sessions"]
     session = sessions.find_one({"_id": session_id}) or {
         "_id": session_id, "branch": requested_branch, "cart": [],
-        "stage": "ordering", "suggested_item_id": None, "history": [],
+        "stage": "ordering", "suggested_item_id": None, "history": [], "preferences": {},
     }
+    session["preferences"] = merge_preferences(session.get("preferences"), text)
     branch = requested_branch if requested_branch in {"PECHS", "Gulshan-e-Iqbal"} else session.get("branch", "PECHS")
     cart = session.get("cart", [])
+    removed_items = []
     if branch != session.get("branch", branch):
         retained = []
         for line in cart:
@@ -54,6 +56,8 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             if new_price is not None:
                 line["unit_price_pkr"] = new_price
                 retained.append(line)
+            else:
+                removed_items.append(line["name"])
         cart = retained
     session["branch"] = branch
     stage = session.get("stage", "ordering")
@@ -139,6 +143,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
                 db, item, branch,
                 [line["menu_item_id"] for line in cart],
                 customer_message=text,
+                customer_preferences=session.get("preferences", {}),
             )
             if pairing:
                 suggested = pairing["item"]
@@ -166,6 +171,11 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
             reply = "No problem. What else can I get for you?"
         else:
             reply = grounded_menu_answer(db, text, branch, session.get("history")) or "I can help you browse the menu and place an order. Try an item name such as Chicken Biryani, or ask me to show the menu."
+
+    if removed_items:
+        removed = ", ".join(removed_items)
+        notice = "Branch changed to " + branch + ". I removed these unavailable items from your cart: " + removed + ". Please review your updated order. "
+        reply = notice + reply
 
     session["cart"] = cart
     session["history"] = (session.get("history", []) + [
