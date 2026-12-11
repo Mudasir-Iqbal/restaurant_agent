@@ -62,8 +62,12 @@ def seed_menu_if_empty(db):
     for document in build_menu_documents():
         result = collection.update_one(
             {"_id": document["_id"]},
-            {"$setOnInsert": document, "$set": {"item_id": document["_id"]}},
+            {"$setOnInsert": document},
             upsert=True,
+        )
+        collection.update_one(
+            {"_id": document["_id"]},
+            {"$set": {"item_id": document["_id"]}},
         )
         inserted += int(result.upserted_id is not None)
     return inserted
