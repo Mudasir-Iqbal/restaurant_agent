@@ -30,6 +30,7 @@ class ChatRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=100)
     message: str = Field(min_length=1, max_length=1000)
     branch: str = "PECHS"
+    language: str = "en"
 
 @router.get("/health")
 def health():
@@ -62,7 +63,7 @@ def chat(body: ChatRequest, x_session_token: str | None = Header(default=None, a
     try:
         db = get_database()
         _authorize_session(db, body.session_id, x_session_token or "")
-        return handle_chat(db, body.session_id, body.message, body.branch)
+        return handle_chat(db, body.session_id, body.message, body.branch, body.language)
     except HTTPException:
         raise
     except RuntimeError as exc:
