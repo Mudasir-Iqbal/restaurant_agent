@@ -72,7 +72,7 @@ app = FastAPI(title=APP_NAME, version="1.0.0", lifespan=lifespan)
 _rate_buckets = defaultdict(deque)
 @app.middleware("http")
 async def basic_rate_limit(request: Request, call_next):
-    if request.url.path == "/api/chat":
+    if request.url.path == "/api/chat" or request.url.path.startswith("/api/session/"):
         now = time.monotonic()
         key = request.client.host if request.client else "unknown"
         bucket = _rate_buckets[key]
