@@ -15,6 +15,7 @@ function App() {
   const [branch, setBranch] = useState("PECHS");
   const [messages, setMessages] = useState<Message[]>(starter);
   const [input, setInput] = useState("");
+  const [chatLanguage, setChatLanguage] = useState<"en" | "roman_urdu">(() => (localStorage.getItem("urban-tandoor-chat-language") as "en" | "roman_urdu") || "en");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [subtotal, setSubtotal] = useState(0);
   const [menu, setMenu] = useState<MenuItem[]>([]);
@@ -68,7 +69,7 @@ function App() {
     setMessages(current => [...current, { role: "user", text: value, time: "Now" }]);
     setSending(true);
     try {
-      const result = await sendMessage(sessionId, sessionToken, value, selectedBranch);
+      const result = await sendMessage(sessionId, sessionToken, value, selectedBranch, chatLanguage);
       setCart(result.cart || []);
       setSubtotal(result.subtotal_pkr || 0);
       setChatStage(result.stage || "ordering");
@@ -125,7 +126,7 @@ function App() {
               <div className="food-art" aria-hidden="true"><div className="food-glow" /><div className="food-plate"><div className="food-rice">🍛</div><div className="food-leaf">🌿</div></div><div className="food-tag"><Sparkles size={13} /> Chef's warmth, served</div></div>
             </div>
 
-            <div className="chat-heading"><div><span className="section-kicker">LET'S TALK FOOD</span><h2>Your conversation</h2></div><button className="icon-button" title="Start a fresh conversation" onClick={startFresh}><RotateCcw size={16} /></button></div>
+            <div className="chat-heading"><div><span className="section-kicker">LET'S TALK FOOD</span><h2>Your conversation</h2></div><div className="chat-heading-actions"><div className="language-toggle" role="group" aria-label="Chat language"><button type="button" className={chatLanguage === "roman_urdu" ? "selected" : ""} onClick={() => { setChatLanguage("roman_urdu"); localStorage.setItem("urban-tandoor-chat-language", "roman_urdu"); }}>Roman Urdu</button><button type="button" className={chatLanguage === "en" ? "selected" : ""} onClick={() => { setChatLanguage("en"); localStorage.setItem("urban-tandoor-chat-language", "en"); }}>English</button></div><button className="icon-button" title="Start a fresh conversation" onClick={startFresh}><RotateCcw size={16} /></button></div>
             <div className="chat-window">
               {messages.map((message, index) => (
                 <div className={"message-row " + message.role} key={index}>
