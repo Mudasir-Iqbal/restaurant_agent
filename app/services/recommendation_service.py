@@ -52,7 +52,18 @@ def detect_preferences(message):
         "group_size": next((int(n) for n in re.findall(r"\b([2-9]|1[0-9])\s*(?:people|persons|log|afrad)\b", text)), None),
     }
 
-def get_smart_pairing(db, ordered_item, branch, exclude_ids=None, customer_message=""):
+def merge_preferences(existing, message):
+    """Keep explicit guest preferences across turns; newer explicit budget/group values win."""
+    current = dict(existing or {})
+    detected = detect_preferences(message)
+    for key in ("spicy", "mild", "creamy"):
+        current[key] = bool(current.get(key) or detected[key])
+    for key in ("budget", "group_size"):
+        if detected[key] is not None:
+            current[key] = detected[key]
+    return current
+
+def get_smart_pairing(db, ordered_item, branch, exclude_ids=None, customer_message="", customer_preferences=None):
     """Rank a single complementary item using menu facts and branch availability."""
     item_name = _normal((ordered_item or {}).get("name", ""))
     rule = next((r for r in PAIRING_RULES if any(k in item_name for k in r[0])), None)
@@ -61,7 +72,7 @@ def get_smart_pairing(db, ordered_item, branch, exclude_ids=None, customer_messa
 
     _, preferred_categories, keywords = rule
     excluded = set(exclude_ids or [])
-    preferences = detect_preferences(customer_message)
+    preferences = dict(customer_preferences or detect_preferences(customer_message))
     candidates = list(db["menu_items"].find({"is_orderable": True}).limit(250))
     ranked = []
     for item in candidates:
@@ -81,8 +92,16 @@ def get_smart_pairing(db, ordered_item, branch, exclude_ids=None, customer_messa
         score = sum(3 for key in keywords if key in name)
         if preferences["budget"] is not None and float(price) > preferences["budget"]:
             score -= 5
-        if preferences["group_size"] and preferences["group_size"] >= 3 and any(k in name for k in ("platter", "family", "large")):
+        if preferences.get("group_size") and preferences["group_size"] >= 3 and any(k in name for k in ("platter", "family", "large")):
             score += 2
+        description = _normal(item.get("description", ""))
+        searchable = name + " " + description
+        if preferences.get("spicy") and any(k in searchable for k in ("spicy", "hot", "tikka", "masala", "chilli")):
+            score += 1
+        if preferences.get("mild") and any(k in searchable for k in ("mild", "creamy", "white sauce", "malai")):
+            score += 1
+        if preferences.get("creamy") and any(k in searchable for k in ("creamy", "cream", "malai", "alfredo", "white sauce")):
+            score += 1
         if score > 0:
             ranked.append((score, float(price), name, item))
     if not ranked:
