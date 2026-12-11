@@ -11,3 +11,5 @@ MONGO_DB = os.getenv("MONGO_DB", "urban_tandoor")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-2.5-flash")
 FRONTEND_ORIGINS = os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",")
+
+ADMIN_API_TOKEN = os.getenv("ADMIN_API_TOKEN", "")
