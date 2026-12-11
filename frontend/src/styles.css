@@ -86,3 +86,5 @@
 @media (max-height: 700px) and (max-width: 600px) {
   .chat-window { min-height: 38dvh; max-height: 46dvh; }
 }
+
+.chat-heading-actions{display:flex;align-items:center;gap:8px}.language-toggle{display:flex;align-items:center;gap:2px;padding:3px;background:#edf1eb;border:1px solid #e1e8df;border-radius:8px}.language-toggle button{border:0;background:transparent;color:#718177;border-radius:6px;padding:5px 8px;font-size:9px;font-weight:600;cursor:pointer}.language-toggle button.selected{background:#244b3d;color:#fff;box-shadow:0 1px 3px #173b2d22}@media(max-width:600px){.chat-heading-actions{gap:6px}.language-toggle button{padding:6px 7px;font-size:9px}}
