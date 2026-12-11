@@ -49,7 +49,7 @@ function App() {
       setSubtotal(data.subtotal_pkr || 0);
       if (data.history?.length) setMessages(data.history.map(item => ({ role: item.role as "assistant" | "user", text: item.text, time: "Earlier" })));
     }).catch(() => undefined);
-  }, [sessionId]);
+  }, [sessionId, sessionToken]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, sending]);
 
