@@ -9,7 +9,7 @@ NO = {"no", "n", "nope", "nahi", "nahin", "skip", "no thanks", "rehne do"}
 CONFIRM = {"confirm", "place order", "finalize", "confirm order", "order confirm", "haan place kar do", "done"}
 
 def _clean(value):
-    return re.sub(r"[^a-z0-9\\s]", " ", (value or "").casefold()).strip()
+    return re.sub(r"[^a-z0-9\s]", " ", (value or "").casefold()).strip()
 
 def _is_yes(value):
     value = _clean(value)
@@ -79,7 +79,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         session["stage"] = "awaiting_confirmation"
         reply = "No problem, we will keep it as it is. Would you like to review your order?"
 
-    elif any(re.search(r"\\b" + word + r"\\b", lower) for word in ("raita", "chaas", "chass")) and not re.search(r"\\b(no|not|dont|do not|nahi|nahin)\\b.{0,20}\\b(raita|chaas|chass)\\b", lower):
+    elif any(re.search(r"\b" + word + r"\\b", lower) for word in ("raita", "chaas", "chass")) and not re.search(r"\\b(no|not|dont|do not|nahi|nahin)\\b.{0,20}\\b(raita|chaas|chass)\\b", lower):
         match = find_menu_item(db, "raita", branch)
         if match:
             _add_item(cart, match[0], match[1])
@@ -131,7 +131,9 @@ def handle_chat(db, session_id, message, requested_branch="PECHS"):
         if match:
             item, price = match
             qty_match = re.search(r"\b(\d+)\b", lower)
-            quantity = max(1, min(20, int(qty_match.group(1)))) if qty_match else 1
+            word_quantities = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "aik": 1, "ek": 1, "do": 2, "teen": 3, "char": 4, "paanch": 5}
+            word_qty = next((count for word, count in word_quantities.items() if re.search(r"\b" + word + r"\b", lower)), None)
+            quantity = max(1, min(20, int(qty_match.group(1)))) if qty_match else (word_qty or 1)
             _add_item(cart, item, price, quantity)
             pairing = get_smart_pairing(
                 db, item, branch,
