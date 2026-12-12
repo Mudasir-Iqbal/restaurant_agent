@@ -120,6 +120,8 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     if selection_error:
         session["stage"] = "ordering"
         reply = "Yeh selection ab available nahi. Menu se dobara item choose karein." if is_roman_urdu else "That selection is no longer available. Please choose an item again."
+    elif stage == "awaiting_item_selection" and not selected_item_override and (_is_yes(lower) or _is_no(lower)):
+        reply = "Neeche diye gaye options mein se ek dish select karein." if is_roman_urdu else "Please choose one of the menu options shown below."
     elif any(term in lower for term in ("show me our order", "show my order", "show order", "review", "my cart", "cart dikhao", "order dikhao", "order dikha")):
         reply = cart_review()
 
