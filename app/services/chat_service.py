@@ -67,6 +67,26 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     session.setdefault("upsell_offered", [])
     reply = ""
 
+    def match_cart_line(phrase):
+        phrase = _clean(phrase)
+        for line in cart:
+            name = _clean(line.get("name", ""))
+            if phrase and (phrase in name or name in phrase):
+                return line
+            words = name.split()
+            if len(phrase.split()) >= 2 and phrase.split() == words[:len(phrase.split())]:
+                return line
+        return None
+
+    def cart_review():
+        if not cart:
+            return "Aapka cart khaali hai." if is_roman_urdu else "Your cart is empty."
+        rows = [f'- {line["name"]}: {line["quantity"]} × PKR {line["unit_price_pkr"]:,.0f} = PKR {line["unit_price_pkr"] * line["quantity"]:,.0f}' for line in cart]
+        total = _cart_total(cart)
+        prefix = "Aapka complete order:" if is_roman_urdu else "Here is your complete order:"
+        suffix = "Kya main order finalize kar doon?" if is_roman_urdu else "Would you like to finalize it?"
+        return prefix + "\\n" + "\\n".join(rows) + f"\\nSubtotal: PKR {total:,.0f}\\n" + suffix
+
     def offer_dessert():
         if "dessert" in session["upsell_offered"]:
             session["stage"] = "awaiting_confirmation"
@@ -82,6 +102,50 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         session["upsell_offered"].append("dessert")
         return (f'Meethay ke saath khana mukammal karein? {dessert_item["name"]} PKR {dessert_price:,.0f} mein available hai. Add kar doon?' if is_roman_urdu else f'Finish on a sweet note? {dessert_item["name"]} is available for PKR {dessert_price:,.0f}. Shall I add one?')
 
+    if any(term in lower for term in ("show me our order", "show my order", "show order", "review", "my cart", "cart dikhao", "order dikhao", "order dikha")):
+        reply = cart_review()
+
+    elif any(term in lower for term in ("cancel all", "all items cancel", "all order item cancel", "clear cart", "empty cart", "sab cancel", "saray items cancel")):
+        if cart:
+            cart = []
+            session["stage"] = "ordering"
+            session["suggested_item_id"] = None
+            session["suggested_kind"] = None
+            reply = "Aapka tamam unconfirmed cart clear kar diya hai." if is_roman_urdu else "I've cleared all items from your unconfirmed cart."
+        else:
+            reply = "Aapka cart pehle se khaali hai." if is_roman_urdu else "Your cart is already empty."
+
+    elif any(term in lower for term in ("remove ", "delete ", "take off ", "hatao", "nikal do", "remove kar")):
+        target = re.sub(r"^.*?\\b(?:remove|delete|take off)\\b", "", lower).strip()
+        target = re.sub(r"\\b(?:from my cart|from cart|please|kardo|kar do|plz)\\b", "", target).strip()
+        line = match_cart_line(target)
+        if line:
+            name = line["name"]
+            cart = [entry for entry in cart if entry is not line]
+            session["stage"] = "ordering"
+            reply = (f"{name} cart se remove kar diya hai. Subtotal PKR {_cart_total(cart):,.0f}." if is_roman_urdu else f"Removed {name} from your cart. Your subtotal is PKR {_cart_total(cart):,.0f}.")
+        else:
+            reply = "Yeh item current cart mein nahi mila." if is_roman_urdu else "I couldn't match that item in your current cart."
+
+    elif re.search(r"\\b(?:set|make|change|quantity|qty|karo|kar do)\\b", lower) and re.search(r"\\b(?:[0-9]+|one|two|three|four|five|ek|aik|do|teen|char|paanch)\\b", lower):
+        qty_match = re.search(r"\\b([0-9]+)\\b", lower)
+        word_quantities = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ek": 1, "aik": 1, "do": 2, "teen": 3, "char": 4, "paanch": 5}
+        quantity = int(qty_match.group(1)) if qty_match else next((v for k, v in word_quantities.items() if re.search(r"\\b" + k + r"\\b", lower)), None)
+        line = next((entry for entry in cart if _clean(entry.get("name", "")) in lower), None)
+        if not line:
+            line = next((entry for entry in cart if " ".join(_clean(entry.get("name", "")).split()[:2]) in lower), None)
+        if line and quantity is not None and 0 <= quantity <= 20:
+            if quantity == 0:
+                cart = [entry for entry in cart if entry is not line]
+                reply = (f'{line["name"]} cart se remove kar diya hai.' if is_roman_urdu else f'Removed {line["name"]} from your cart.')
+            else:
+                line["quantity"] = quantity
+                reply = (f'{line["name"]} ki quantity {quantity} kar di hai. Subtotal PKR {_cart_total(cart):,.0f}.' if is_roman_urdu else f'Updated {line["name"]} to quantity {quantity}. Your subtotal is PKR {_cart_total(cart):,.0f}.')
+            session["stage"] = "ordering"
+        else:
+            reply = "Quantity update ke liye item ka naam aur quantity batayein." if is_roman_urdu else "Please specify which cart item and the quantity you'd like."
+
+    else:
     if re.search(r"\b(cancel|cancellation)\b", lower):
         # Draft carts can be edited freely; the 5-minute limit applies only
         # after explicit order confirmation.
