@@ -2,6 +2,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
 export type MenuItem = { id: string; name: string; category: string; description: string; price_pkr: number; available: boolean };
 export type CartLine = { menu_item_id: string; name: string; quantity: number; unit_price_pkr: number };
+export type MenuOption = { id: string; name: string; price_pkr: number };
 
 export async function getMenu(branch: string): Promise<MenuItem[]> {
   const response = await fetch(API_BASE + "/api/menu?branch=" + encodeURIComponent(branch));
@@ -16,7 +17,7 @@ export async function sendMessage(sessionId: string, sessionToken: string, messa
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || "The waiter is temporarily unavailable");
-  return data as { reply: string; cart: CartLine[]; subtotal_pkr: number; branch: string; stage: string };
+  return data as { reply: string; cart: CartLine[]; subtotal_pkr: number; branch: string; stage: string; options?: MenuOption[] };
 }
 
 export async function getSession(sessionId: string, sessionToken: string) {
