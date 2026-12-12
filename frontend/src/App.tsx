@@ -3,9 +3,9 @@ import {
   ArrowUp, Bot, ChefHat, CircleHelp, Clock3, Leaf, MessageCircle,
   Plus, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Utensils, ChevronDown
 } from "lucide-react";
-import { CartLine, getHealth, getMenu, getSession, MenuItem, resetSession, sendMessage } from "./lib/api";
+import { CartLine, getHealth, getMenu, getSession, MenuItem, MenuOption, resetSession, sendMessage } from "./lib/api";
 
-type Message = { role: "assistant" | "user"; text: string; time: string };
+type Message = { role: "assistant" | "user"; text: string; time: string; options?: MenuOption[] };
 const starter: Message[] = [
   { role: "assistant", text: "Assalam-o-alaikum! Welcome to Urban Tandoor. I'm your virtual waiter. Tell me what you're craving and I'll help you build a delicious order.", time: "Now" },
 ];
@@ -73,7 +73,7 @@ function App() {
       setCart(result.cart || []);
       setSubtotal(result.subtotal_pkr || 0);
       setChatStage(result.stage || "ordering");
-      setMessages(current => [...current, { role: "assistant", text: result.reply, time: "Now" }]);
+      setMessages(current => [...current, { role: "assistant", text: result.reply, time: "Now", options: result.options || [] }]);
     } catch (error) {
       setMessages(current => [...current, { role: "assistant", text: error instanceof Error ? error.message : "Something went wrong. Please try again.", time: "Now" }]);
     } finally { setSending(false); }
@@ -131,7 +131,7 @@ function App() {
               {messages.map((message, index) => (
                 <div className={"message-row " + message.role} key={index}>
                   {message.role === "assistant" && <div className="bot-avatar"><Bot size={17} /></div>}
-                  <div className="message-content"><div className="message-bubble">{message.text.split("\n").map((line, i) => <span key={i}>{line}{i < message.text.split("\n").length - 1 && <br />}</span>)}</div><span className="message-time">{message.time}</span></div>
+                  <div className="message-content"><div className="message-bubble">{message.text.split("\n").map((line, i) => <span key={i}>{line}{i < message.text.split("\n").length - 1 && <br />}</span>)}</div>{message.options?.length ? <div className="quick-prompts option-prompts">{message.options.map(option => <button key={option.id} type="button" disabled={sending} onClick={() => { setMessages(current => current.map(entry => ({ ...entry, options: [] }))); void submit("select menu item:" + option.id); }}>{option.name} · {money(option.price_pkr)}<ArrowUp size={13} /></button>)}</div> : null}<span className="message-time">{message.time}</span></div>
                   {message.role === "user" && <div className="user-avatar">Y</div>}
                 </div>
               ))}
