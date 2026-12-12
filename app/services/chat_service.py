@@ -283,9 +283,9 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             # Remove conversational ordering words before matching the dish.
             # Example: "just karahi kardo" -> "karahi".
             item_query = re.sub(
-                r"\\b(?:just|please|plz|mujhe|mere liye|i want|i would like|"
+                r"\b(?:just|please|plz|mujhe|mere liye|i want|i would like|"
                 r"add|order|kardo|kar do|karein|karen|karna|de dein|dedo|"
-                r"do|ji|haan|han)\\b",
+                r"do|ji|haan|han)\b",
                 " ",
                 lower,
             )
