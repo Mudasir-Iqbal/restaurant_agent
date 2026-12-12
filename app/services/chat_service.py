@@ -341,6 +341,9 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             word_qty = next((count for word, count in word_quantities.items() if re.search(r"\b" + word + r"\b", lower)), None)
             quantity = max(1, min(20, int(qty_match.group(1)))) if qty_match else (word_qty or 1)
             _add_item(cart, item, price, quantity)
+            # A new main dish starts a fresh pairing opportunity; do not let a
+            # pairing offered for an earlier dish suppress this one.
+            session["upsell_offered"] = [kind for kind in session.get("upsell_offered", []) if kind != "pairing"]
             pairing = None
             if "pairing" not in session["upsell_offered"]:
                 pairing = get_smart_pairing(
