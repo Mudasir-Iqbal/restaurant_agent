@@ -85,7 +85,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         total = _cart_total(cart)
         prefix = "Aapka complete order:" if is_roman_urdu else "Here is your complete order:"
         suffix = "Kya main order finalize kar doon?" if is_roman_urdu else "Would you like to finalize it?"
-        return prefix + "\\n" + "\\n".join(rows) + f"\\nSubtotal: PKR {total:,.0f}\\n" + suffix
+        return prefix + "\n" + "\n".join(rows) + f"\nSubtotal: PKR {total:,.0f}\n" + suffix
 
     def offer_dessert():
         if "dessert" in session["upsell_offered"]:
