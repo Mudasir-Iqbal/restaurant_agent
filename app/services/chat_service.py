@@ -66,6 +66,21 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     session.setdefault("declined_suggestions", [])
     session.setdefault("upsell_offered", [])
     reply = ""
+    menu_options = []
+    selected_item_override = None
+    selection_error = False
+    selection_prefix = "select menu item:"
+    if text.casefold().startswith(selection_prefix):
+        selected_id = text[len(selection_prefix):].strip()
+        pending_ids = [str(value) for value in session.get("pending_menu_item_ids", [])]
+        if selected_id in pending_ids:
+            selected_item_override = db["menu_items"].find_one({"_id": selected_id, "is_orderable": True})
+            if selected_item_override:
+                text = selected_item_override["name"]
+                lower = _clean(text)
+        if not selected_item_override:
+            selection_error = True
+        session["pending_menu_item_ids"] = []
 
     def match_cart_line(phrase):
         phrase = _clean(phrase)
@@ -102,7 +117,10 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         session["upsell_offered"].append("dessert")
         return (f'Meethay ke saath khana mukammal karein? {dessert_item["name"]} PKR {dessert_price:,.0f} mein available hai. Add kar doon?' if is_roman_urdu else f'Finish on a sweet note? {dessert_item["name"]} is available for PKR {dessert_price:,.0f}. Shall I add one?')
 
-    if any(term in lower for term in ("show me our order", "show my order", "show order", "review", "my cart", "cart dikhao", "order dikhao", "order dikha")):
+    if selection_error:
+        session["stage"] = "ordering"
+        reply = "Yeh selection ab available nahi. Menu se dobara item choose karein." if is_roman_urdu else "That selection is no longer available. Please choose an item again."
+    elif any(term in lower for term in ("show me our order", "show my order", "show order", "review", "my cart", "cart dikhao", "order dikhao", "order dikha")):
         reply = cart_review()
 
     elif any(term in lower for term in ("cancel all", "all items cancel", "all order item cancel", "clear cart", "empty cart", "sab cancel", "saray items cancel")):
@@ -278,21 +296,43 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         reply = "Assalam-o-alaikum! Urban Tandoor mein khush aamdeed. Main aapka waiter hoon. Aaj kya khanay ka dil hai?" if is_roman_urdu else "Assalam-o-alaikum! Welcome to Urban Tandoor. I'm your waiter. What are you in the mood for today?"
 
     else:
-        match = find_menu_item(db, text, branch)
-        if not match:
-            # Remove conversational ordering words before matching the dish.
-            # Example: "just karahi kardo" -> "karahi".
-            item_query = re.sub(
-                r"\b(?:just|please|plz|mujhe|mere liye|i want|i would like|"
-                r"add|order|kardo|kar do|karein|karen|karna|de dein|dedo|"
-                r"do|ji|haan|han)\b",
-                " ",
-                lower,
-            )
-            item_query = " ".join(item_query.split())
-            if item_query:
-                match = find_menu_item(db, item_query, branch)
-        if match:
+        item_query = re.sub(
+            r"\b(?:just|please|plz|mujhe|mere liye|i want|i would like|"
+            r"add|order|kardo|kar do|karein|karen|karna|de dein|dedo|"
+            r"do|ji|haan|han)\b",
+            " ",
+            lower,
+        )
+        item_query = " ".join(item_query.split())
+        match = (selected_item_override, get_branch_price(selected_item_override, branch)) if selected_item_override else find_menu_item(db, text, branch)
+        if not match and item_query:
+            match = find_menu_item(db, item_query, branch)
+
+        # A broad dish name (e.g. "karahi" or "biryani") can match several
+        # orderable dishes. Never silently choose one: return explicit options.
+        if not selected_item_override and item_query:
+            query_tokens = set(item_query.split())
+            candidates = []
+            for candidate in db["menu_items"].find({"is_orderable": True}).limit(250):
+                name_tokens = set(_clean(candidate.get("name", "")).split())
+                if query_tokens and query_tokens.issubset(name_tokens):
+                    candidate_price = get_branch_price(candidate, branch)
+                    if candidate_price is not None:
+                        candidates.append((candidate, candidate_price))
+            if len(candidates) > 1:
+                menu_options = [
+                    {"id": str(candidate["_id"]), "name": candidate["name"], "price_pkr": candidate_price}
+                    for candidate, candidate_price in candidates[:8]
+                ]
+                session["pending_menu_item_ids"] = [option["id"] for option in menu_options]
+                session["stage"] = "awaiting_item_selection"
+                reply = ("In mein se kaunsi dish chahiye? Neeche option select karein:" if is_roman_urdu else "Which one would you like? Choose an option below:")
+                match = None
+            else:
+                session["pending_menu_item_ids"] = []
+        if menu_options:
+            pass
+        elif match:
             item, price = match
             qty_match = re.search(r"\b(\d+)\b", lower)
             word_quantities = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "aik": 1, "ek": 1, "do": 2, "teen": 3, "char": 4, "paanch": 5}
@@ -347,7 +387,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     ])[-20:]
     session["updated_at"] = datetime.now(timezone.utc)
     sessions.update_one({"_id": session_id}, {"$set": session}, upsert=True)
-    return {"reply": reply, "cart": cart, "subtotal_pkr": _cart_total(cart), "branch": branch, "stage": session.get("stage")}
+    return {"reply": reply, "cart": cart, "subtotal_pkr": _cart_total(cart), "branch": branch, "stage": session.get("stage"), "options": menu_options}
 
 def get_session(db, session_id):
     session = db["chat_sessions"].find_one({"_id": session_id})
