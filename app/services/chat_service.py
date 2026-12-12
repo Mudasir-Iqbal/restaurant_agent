@@ -145,7 +145,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         else:
             reply = "Quantity update ke liye item ka naam aur quantity batayein." if is_roman_urdu else "Please specify which cart item and the quantity you'd like."
 
-    if re.search(r"\b(cancel|cancellation)\b", lower):
+    elif re.search(r"\b(cancel|cancellation)\b", lower):
         # Draft carts can be edited freely; the 5-minute limit applies only
         # after explicit order confirmation.
         cancel_match = re.search(r"\bcancel\s+(?:my\s+)?(.+)$", lower)
