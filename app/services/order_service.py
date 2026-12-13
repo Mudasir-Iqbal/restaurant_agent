@@ -3,7 +3,7 @@ from uuid import uuid4
 from datetime import datetime, timezone
 from pymongo.errors import DuplicateKeyError
 
-from app.core.config import MENU_DATA_STATUS, ALLOW_DEMO_ORDERS
+from app.core.config import ALLOW_DEMO_ORDERS
 from app.services.menu_service import get_branch_price, get_menu_data_status
 
 
