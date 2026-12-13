@@ -467,6 +467,24 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         reply = notice + reply
 
     cart = _normalize_cart(db, cart, branch)
+    action_result = None
+    if action_name:
+        action_result = build_action_result(
+            action=action_name,
+            status=action_status or "info",
+            branch=branch,
+            cart=cart,
+            subtotal_pkr=_cart_total(cart),
+            next_state=session.get("stage", "ordering"),
+            item=action_item,
+            order=action_order,
+            reason=action_reason,
+            allowed_next_step=allowed_next_step,
+            menu_data_status=MENU_DATA_STATUS,
+        )
+        generated_reply = generate_action_reply(action_result, text, session.get("history", []), response_language)
+        if generated_reply:
+            reply = generated_reply
     session["cart"] = cart
     session["history"] = (session.get("history", []) + [
         {"role": "user", "text": text, "at": datetime.now(timezone.utc)},
@@ -474,7 +492,10 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     ])[-20:]
     session["updated_at"] = datetime.now(timezone.utc)
     sessions.update_one({"_id": session_id}, {"$set": session}, upsert=True)
-    return {"reply": reply, "cart": cart, "subtotal_pkr": _cart_total(cart), "branch": branch, "stage": session.get("stage"), "options": menu_options}
+    response = {"reply": reply, "cart": cart, "subtotal_pkr": _cart_total(cart), "branch": branch, "stage": session.get("stage"), "options": menu_options}
+    if action_result is not None:
+        response["action_result"] = action_result
+    return response
 
 def get_session(db, session_id):
     session = db["chat_sessions"].find_one({"_id": session_id})
