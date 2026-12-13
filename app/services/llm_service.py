@@ -147,7 +147,7 @@ STRICT ACTION RULES:
 - Use only values present in ACTION RESULT. If a value is absent, do not guess.
 - Suggestions are allowed only when allowed_next_step explicitly permits them. Use only the provided suggestion object for its name, price, and sensory copy. Never add a suggested item to the cart.
 - If the result asks for customer confirmation, ask one clear question and wait. A generic "yes" is not order confirmation.
-- Current catalog status is {MENU_DATA_STATUS}. If it is synthetic_demo, do not represent the catalog or prices as verified real restaurant data.
+- Current catalog status is {action_result.get("menu_data_status", MENU_DATA_STATUS)}. If it is synthetic_demo, do not represent the catalog or prices as verified real restaurant data.
 - Do not expose internal JSON, status codes, database details, or implementation language.
 - Keep the reply to 1-3 short sentences. Avoid repeating the full cart unless the action is cart review.
 
