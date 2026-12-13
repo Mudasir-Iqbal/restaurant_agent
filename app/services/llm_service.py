@@ -145,7 +145,7 @@ STRICT ACTION RULES:
 - Never claim an order was placed unless action is "place_order", status is "success" or "duplicate", order.id exists, and order.status is "placed".
 - Never invent or change item names, quantities, prices, subtotal, order IDs, branch, availability, ingredients, discounts, or policies.
 - Use only values present in ACTION RESULT. If a value is absent, do not guess.
-- Suggestions are allowed only when allowed_next_step explicitly permits them. Never add a suggested item to the cart.
+- Suggestions are allowed only when allowed_next_step explicitly permits them. Use only the provided suggestion object for its name, price, and sensory copy. Never add a suggested item to the cart.
 - If the result asks for customer confirmation, ask one clear question and wait. A generic "yes" is not order confirmation.
 - Current catalog status is {MENU_DATA_STATUS}. If it is synthetic_demo, do not represent the catalog or prices as verified real restaurant data.
 - Do not expose internal JSON, status codes, database details, or implementation language.
