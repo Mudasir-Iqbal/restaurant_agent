@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pymongo.errors import DuplicateKeyError
 
 from app.core.config import MENU_DATA_STATUS, ALLOW_DEMO_ORDERS
-from app.services.menu_service import get_branch_price
+from app.services.menu_service import get_branch_price, get_menu_data_status
 
 
 def submit_order(db, session_id, branch, cart, session):
@@ -12,7 +12,7 @@ def submit_order(db, session_id, branch, cart, session):
     if not cart:
         return {"status": "empty", "reason": "empty_cart", "cart": cart, "order": None}
 
-    if MENU_DATA_STATUS != "verified" and not ALLOW_DEMO_ORDERS:
+    if get_menu_data_status(db) != "verified" and not ALLOW_DEMO_ORDERS:
         return {
             "status": "blocked",
             "reason": "menu_data_not_verified",
