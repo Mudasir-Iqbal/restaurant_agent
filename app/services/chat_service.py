@@ -215,6 +215,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             action_status = "success"
             line = matched_lines[0]
             name = line["name"]
+            action_item = {"name": name, "quantity": line.get("quantity", 1), "unit_price_pkr": line.get("unit_price_pkr")}
             cart = [entry for entry in cart if entry is not line]
             session["stage"] = "ordering"
             reply = (f"{name} cart se remove kar diya hai. Subtotal PKR {_cart_total(cart):,.0f}." if is_roman_urdu else f"Removed {name} from your cart. Your subtotal is PKR {_cart_total(cart):,.0f}.")
@@ -235,6 +236,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         action_status = "needs_clarification"
         if line and quantity is not None and 0 <= quantity <= 20:
             action_status = "success"
+            action_item = {"name": line["name"], "quantity": quantity, "unit_price_pkr": line.get("unit_price_pkr")}
             if quantity == 0:
                 cart = [entry for entry in cart if entry is not line]
                 reply = (f'{line["name"]} cart se remove kar diya hai.' if is_roman_urdu else f'Removed {line["name"]} from your cart.')
@@ -386,15 +388,11 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         reply = "'confirm order' likh kar apna order submit kar dein." if is_roman_urdu else "Please confirm with 'confirm order' and I'll submit it."
 
     elif intent["name"] == "show_menu" or any(word in lower for word in ("menu", "what do you have", "show items", "kya available")):
-        action_name = "show_menu"
-        action_status = "success"
         items = list(db["menu_items"].find({"is_orderable": True}).limit(8))
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
         reply = (branch + " branch par yeh items available hain:\n" + "\n".join(lines) + "\nAap kya try karna pasand karein ge?" if is_roman_urdu else "Here are a few items available at " + branch + ":\n" + "\n".join(lines) + "\nTell me what you'd like.")
 
     elif intent["name"] == "recommend" or "recommend" in lower or "suggest" in lower:
-        action_name = "recommend"
-        action_status = "success"
         items = list(db["menu_items"].find({"is_orderable": True}).limit(5))
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
         reply = ("Menu se yeh options achay rahenge:\n" + "\n".join(lines) + "\nAapke taste aur budget ke mutabiq bhi suggest kar sakta hoon. Aapko spicy pasand hai ya mild?" if is_roman_urdu else "Here are a few good options from the available menu:\n" + "\n".join(lines) + "\nI can narrow these down to your taste and budget. Do you prefer spicy or mild?")
@@ -451,6 +449,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             action_name = "add_item"
             action_status = "success"
             action_item = {"id": str(item["_id"]), "name": item["name"], "quantity": quantity, "unit_price_pkr": price}
+            allowed_next_step = "ask_for_cart_review"
             # A new main dish starts a fresh pairing opportunity; do not let a
             # pairing offered for an earlier dish suppress this one.
             session["upsell_offered"] = [kind for kind in session.get("upsell_offered", []) if kind != "pairing"]
