@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp, Bot, ChefHat, CircleHelp, Clock3, Leaf, MessageCircle,
-  Plus, RotateCcw, Send, ShieldCheck, ShoppingBag, Sparkles, Utensils, ChevronDown
+  Plus, Minus, RotateCcw, Send, ShieldCheck, ShoppingBag, ShoppingCart, Trash2, X, Sparkles, Utensils, ChevronDown
 } from "lucide-react";
 import { CartLine, getHealth, getMenu, getSession, MenuItem, MenuOption, resetSession, sendMessage } from "./lib/api";
 
@@ -21,6 +21,7 @@ function App() {
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [dbReady, setDbReady] = useState(false);
   const [sending, setSending] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
   const [chatStage, setChatStage] = useState("ordering");
   const [activeCategory, setActiveCategory] = useState("All");
   const [{ sessionId, sessionToken }] = useState(() => {
@@ -39,6 +40,7 @@ function App() {
     return { sessionId: id, sessionToken: token };
   });
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     getHealth().then(data => setDbReady(Boolean(data.database))).catch(() => setDbReady(false));
@@ -76,7 +78,18 @@ function App() {
       setMessages(current => [...current, { role: "assistant", text: result.reply, time: "Now", options: result.options || [] }]);
     } catch (error) {
       setMessages(current => [...current, { role: "assistant", text: error instanceof Error ? error.message : "Something went wrong. Please try again.", time: "Now" }]);
-    } finally { setSending(false); }
+    } finally {
+      setSending(false);
+      // Keep desktop ordering fast; on phones dismiss the keyboard so the reply is visible.
+      if (window.matchMedia("(max-width: 600px)").matches) inputRef.current?.blur();
+      else inputRef.current?.focus();
+    }
+  }
+
+  function changeCartQuantity(line: CartLine, quantity: number) {
+    if (sending) return;
+    if (quantity <= 0) void submit("remove " + line.name);
+    else void submit("set quantity " + quantity + " " + line.name);
   }
 
   async function startFresh() {
@@ -141,7 +154,7 @@ function App() {
             {messages.length === 1 && <div className="quick-prompts">{quickPrompts.map(prompt => <button key={prompt} onClick={() => submit(prompt)}>{prompt}<ArrowUp size={13} /></button>)}</div>}
             {contextualReplies.length > 0 && <div className="quick-prompts">{contextualReplies.map(prompt => <button key={prompt} onClick={() => submit(prompt)} disabled={sending}>{prompt}<ArrowUp size={13} /></button>)}</div>}
             <form className="composer" onSubmit={e => { e.preventDefault(); submit(); }}>
-              <input value={input} onChange={e => setInput(e.target.value)} placeholder="Ask your waiter anything..." disabled={sending} />
+              <input ref={inputRef} value={input} onChange={e => setInput(e.target.value)} placeholder="Ask your waiter anything..." disabled={sending} enterKeyHint="send" autoComplete="off" />
               <button type="submit" disabled={!input.trim() || sending}><Send size={17} /></button>
             </form>
             <div className="composer-note"><ShieldCheck size={12} /> Your order is only placed after you confirm it.</div>
@@ -157,7 +170,7 @@ function App() {
             <div className="order-card">
               <div className="order-title"><div><span className="section-kicker">YOUR SELECTION</span><h2>Current order</h2></div><div className="bag-count"><ShoppingBag size={17} /><span>{cart.reduce((sum, item) => sum + item.quantity, 0)}</span></div></div>
               <div className="order-branch"><span className="branch-pin">⌖</span><div><strong>{branch}</strong><small>Selected branch</small></div><span className="open-pill">Available</span></div>
-              {cart.length === 0 ? <div className="empty-order"><div className="empty-illustration"><ShoppingBag size={25} /></div><strong>Your order starts here</strong><p>Tell your waiter what you're craving. Your selections will appear here.</p></div> : <div className="cart-lines">{cart.map(line => <div className="cart-line" key={line.menu_item_id}><div><strong>{line.name}</strong><small>{line.quantity} × {money(line.unit_price_pkr)}</small></div><b>{money(line.quantity * line.unit_price_pkr)}</b></div>)}</div>}
+              {cart.length === 0 ? <div className="empty-order"><div className="empty-illustration"><ShoppingBag size={25} /></div><strong>Your order starts here</strong><p>Tell your waiter what you're craving. Your selections will appear here.</p></div> : <div className="cart-lines">{cart.map(line => <div className="cart-line" key={line.menu_item_id}><div className="cart-line-main"><strong>{line.name}</strong><small>{money(line.unit_price_pkr)} each</small><div className="quantity-control"><button type="button" aria-label={"Decrease " + line.name} disabled={sending} onClick={() => changeCartQuantity(line, line.quantity - 1)}><Minus size={13}/></button><span>{line.quantity}</span><button type="button" aria-label={"Increase " + line.name} disabled={sending} onClick={() => changeCartQuantity(line, line.quantity + 1)}><Plus size={13}/></button><button type="button" className="remove-line" aria-label={"Remove " + line.name} disabled={sending} onClick={() => changeCartQuantity(line, 0)}><Trash2 size={13}/></button></div></div><b>{money(line.quantity * line.unit_price_pkr)}</b></div>)}</div>}
               <div className="order-divider" />
               <div className="total-row"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
               <div className="total-row muted"><span>Taxes & delivery</span><span>Calculated at checkout</span></div>
@@ -168,6 +181,22 @@ function App() {
             <div className="trust-row"><span><Leaf size={14} /> Freshly prepared</span><span><ChefHat size={14} /> Kitchen crafted</span></div>
           </aside>
         </div>
+        <button className="mobile-cart-trigger" type="button" onClick={() => setCartOpen(true)} aria-label="Open your cart">
+          <span className="mobile-cart-icon"><ShoppingCart size={19}/><i>{cart.reduce((sum, item) => sum + item.quantity, 0)}</i></span>
+          <span className="mobile-cart-label"><strong>Your cart</strong><small>{cart.length ? cart.reduce((sum, item) => sum + item.quantity, 0) + " items" : "Ready when you are"}</small></span>
+          <strong className="mobile-cart-total">{money(subtotal)}</strong>
+          <span className="mobile-cart-open">View <ArrowUp size={14}/></span>
+        </button>
+        {cartOpen && <div className="cart-sheet-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setCartOpen(false); }}>
+          <section className="cart-sheet" role="dialog" aria-modal="true" aria-label="Your shopping cart">
+            <div className="cart-sheet-handle"/>
+            <div className="cart-sheet-heading"><div><span className="section-kicker">READY WHEN YOU ARE</span><h2>Your cart <span>{cart.reduce((sum, item) => sum + item.quantity, 0)}</span></h2></div><button type="button" className="icon-button" aria-label="Close cart" onClick={() => setCartOpen(false)}><X size={19}/></button></div>
+            {cart.length === 0 ? <div className="sheet-empty"><ShoppingBag size={30}/><strong>Your cart is waiting</strong><p>Add a favourite dish and it will show up here.</p></div> : <div className="sheet-cart-lines">{cart.map(line => <div className="sheet-cart-line" key={line.menu_item_id}><div className="sheet-item-copy"><strong>{line.name}</strong><small>{money(line.unit_price_pkr)} each</small><div className="quantity-control"><button type="button" aria-label={"Decrease " + line.name} disabled={sending} onClick={() => changeCartQuantity(line, line.quantity - 1)}><Minus size={14}/></button><span>{line.quantity}</span><button type="button" aria-label={"Increase " + line.name} disabled={sending} onClick={() => changeCartQuantity(line, line.quantity + 1)}><Plus size={14}/></button><button type="button" className="remove-line" aria-label={"Remove " + line.name} disabled={sending} onClick={() => changeCartQuantity(line, 0)}><Trash2 size={14}/></button></div></div><strong className="sheet-line-total">{money(line.quantity * line.unit_price_pkr)}</strong></div>)}</div>}
+            <div className="sheet-subtotal"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
+            <button type="button" className="checkout-button" disabled={!cart.length || sending} onClick={() => { setCartOpen(false); void submit("confirm order"); }}>Confirm order <ArrowUp size={16}/></button>
+            <p className="order-footnote"><ShieldCheck size={13}/> Nothing is submitted until you confirm.</p>
+          </section>
+        </div>}
         <footer className="footer"><span>© 2026 Urban Tandoor & Grill</span><span>Made for good food and good company.</span></footer>
       </main>
     </div>
