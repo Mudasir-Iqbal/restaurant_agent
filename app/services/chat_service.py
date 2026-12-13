@@ -71,6 +71,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     text = message.strip()
     lower = _clean(text)
     intent = classify_intent(text)
+    intent = classify_intent(text)
     is_roman_urdu = response_language == "roman_urdu"
     if not text:
         return {"reply": "Apna message bhejein, main aapke order mein madad karunga." if is_roman_urdu else "Send me a message and I'll help with your order.", "cart": [], "subtotal_pkr": 0}
