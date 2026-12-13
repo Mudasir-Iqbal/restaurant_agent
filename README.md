@@ -2,7 +2,7 @@
 
 A restaurant chatbot MVP with a polished React interface, FastAPI backend, and MongoDB persistence. The current milestone focuses on one workflow: browse the menu, build a cart through conversation, receive menu-grounded recommendations, and confirm an order.
 
-> The included Urban Tandoor menu and prices are synthetic demo data. Replace them with approved restaurant data before production use.
+> The included Urban Tandoor menu and prices are synthetic demo data. The API reports this provenance. Order submission is blocked unless MENU_DATA_STATUS=verified, or ALLOW_DEMO_ORDERS=true is explicitly enabled for a labelled demo environment. Replace the catalog with approved restaurant data before production use.
 
 ## Current scope
 
@@ -94,7 +94,7 @@ uvicorn app.main:app --reload --port 8000
 API docs: http://localhost:8000/docs  
 Health: http://localhost:8000/api/health
 
-On startup, the backend checks MongoDB and seeds `menu_items` from the catalog JSON only when that collection is empty. It does not overwrite menu changes after the first seed.
+On startup, the backend seeds the committed synthetic catalog only while `MENU_DATA_STATUS=synthetic_demo`. When set to `verified`, it will not add synthetic records to the operational menu. It does not overwrite existing menu records.
 
 ## 2. Frontend setup
 
@@ -155,7 +155,7 @@ The current chatbot uses normal MongoDB queries for menu lookup and operational 
 
 ## 6. Current limitations
 
-- The menu catalog is synthetic demo data, not verified live restaurant data.
+- The menu catalog is synthetic demo data, not verified live restaurant data. Checkout remains disabled until an approved catalog is loaded and `MENU_DATA_STATUS=verified` is configured.
 - Checkout currently records an order in MongoDB; payment, delivery dispatch, kitchen POS integration and customer identity are not implemented.
 - Cart updates and order placement are deterministic and backend-validated. Gemini is optional and used only for grounded general menu questions in this iteration.
 - Inventory quantities and allergen information are not treated as live or verified checkout guarantees.
