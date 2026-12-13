@@ -375,11 +375,15 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         reply = "'confirm order' likh kar apna order submit kar dein." if is_roman_urdu else "Please confirm with 'confirm order' and I'll submit it."
 
     elif intent["name"] == "show_menu" or any(word in lower for word in ("menu", "what do you have", "show items", "kya available")):
+        action_name = "show_menu"
+        action_status = "success"
         items = list(db["menu_items"].find({"is_orderable": True}).limit(8))
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
         reply = (branch + " branch par yeh items available hain:\n" + "\n".join(lines) + "\nAap kya try karna pasand karein ge?" if is_roman_urdu else "Here are a few items available at " + branch + ":\n" + "\n".join(lines) + "\nTell me what you'd like.")
 
     elif intent["name"] == "recommend" or "recommend" in lower or "suggest" in lower:
+        action_name = "recommend"
+        action_status = "success"
         items = list(db["menu_items"].find({"is_orderable": True}).limit(5))
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
         reply = ("Menu se yeh options achay rahenge:\n" + "\n".join(lines) + "\nAapke taste aur budget ke mutabiq bhi suggest kar sakta hoon. Aapko spicy pasand hai ya mild?" if is_roman_urdu else "Here are a few good options from the available menu:\n" + "\n".join(lines) + "\nI can narrow these down to your taste and budget. Do you prefer spicy or mild?")
@@ -430,7 +434,12 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             word_quantities = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "aik": 1, "ek": 1, "do": 2, "teen": 3, "char": 4, "paanch": 5}
             word_qty = next((count for word, count in word_quantities.items() if re.search(r"\b" + word + r"\b", lower)), None)
             quantity = max(1, min(20, int(qty_match.group(1)))) if qty_match else (word_qty or 1)
+            if not cart:
+                session["cart_intent_id"] = uuid4().hex
             _add_item(cart, item, price, quantity)
+            action_name = "add_item"
+            action_status = "success"
+            action_item = {"id": str(item["_id"]), "name": item["name"], "quantity": quantity, "unit_price_pkr": price}
             # A new main dish starts a fresh pairing opportunity; do not let a
             # pairing offered for an earlier dish suppress this one.
             session["upsell_offered"] = [kind for kind in session.get("upsell_offered", []) if kind != "pairing"]
@@ -447,6 +456,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                 session["suggested_item_id"] = suggested["_id"]
                 session["suggested_kind"] = "pairing"
                 session["stage"] = "awaiting_recommendation"
+                allowed_next_step = "offer_pairing"
                 session["upsell_offered"].append("pairing")
                 if is_roman_urdu:
                     reply = (
