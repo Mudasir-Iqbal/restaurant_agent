@@ -160,7 +160,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     elif intent["name"] == "view_cart" or any(term in lower for term in ("show me our order", "show my order", "show order", "show cart", "review", "my cart", "cart dikhao", "cart mein kya", "cart me kya", "order dikhao", "order dikha")) or re.search(r"\b(?:what|whats|display|mera|mere|my)\b.*\b(?:cart|order)\b", lower):
         reply = cart_review()
 
-    elif any(term in lower for term in ("cancel all", "all items cancel", "all order item cancel", "clear cart", "empty cart", "sab cancel", "saray items cancel")):
+    elif intent["name"] == "clear_cart" or any(term in lower for term in ("cancel all", "all items cancel", "all order item cancel", "clear cart", "empty cart", "sab cancel", "saray items cancel")):
         if cart:
             cart = []
             session["stage"] = "ordering"
@@ -170,7 +170,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         else:
             reply = "Aapka cart pehle se khaali hai." if is_roman_urdu else "Your cart is already empty."
 
-    elif any(term in lower for term in ("remove ", "delete ", "take off ", "hatao", "nikal do", "remove kar")):
+    elif intent["name"] == "remove_item" or any(term in lower for term in ("remove ", "delete ", "take off ", "hatao", "nikal do", "remove kar")):
         target = re.sub(r"^.*?\b(?:remove|delete|take off)\b", "", lower).strip()
         target = re.sub(r"\b(?:from my cart|from cart|please|kardo|kar do|plz)\b", "", target).strip()
         line = match_cart_line(target)
@@ -319,17 +319,17 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     elif stage == "awaiting_confirmation" and _is_yes(lower):
         reply = "'confirm order' likh kar apna order submit kar dein." if is_roman_urdu else "Please confirm with 'confirm order' and I'll submit it."
 
-    elif any(word in lower for word in ("menu", "what do you have", "show items", "kya available")):
+    elif intent["name"] == "show_menu" or any(word in lower for word in ("menu", "what do you have", "show items", "kya available")):
         items = list(db["menu_items"].find({"is_orderable": True}).limit(8))
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
         reply = (branch + " branch par yeh items available hain:\n" + "\n".join(lines) + "\nAap kya try karna pasand karein ge?" if is_roman_urdu else "Here are a few items available at " + branch + ":\n" + "\n".join(lines) + "\nTell me what you'd like.")
 
-    elif "recommend" in lower or "suggest" in lower:
+    elif intent["name"] == "recommend" or "recommend" in lower or "suggest" in lower:
         items = list(db["menu_items"].find({"is_orderable": True}).limit(5))
         lines = [f'- {item["name"]} — PKR {get_branch_price(item, branch):,}' for item in items if get_branch_price(item, branch) is not None]
         reply = ("Menu se yeh options achay rahenge:\n" + "\n".join(lines) + "\nAapke taste aur budget ke mutabiq bhi suggest kar sakta hoon. Aapko spicy pasand hai ya mild?" if is_roman_urdu else "Here are a few good options from the available menu:\n" + "\n".join(lines) + "\nI can narrow these down to your taste and budget. Do you prefer spicy or mild?")
 
-    elif _is_greeting(lower):
+    elif intent["name"] == "greeting" or _is_greeting(lower):
         reply = "Assalam-o-alaikum! Urban Tandoor mein khush aamdeed. Main aapka waiter hoon. Aaj kya khanay ka dil hai?" if is_roman_urdu else "Assalam-o-alaikum! Welcome to Urban Tandoor. I'm your waiter. What are you in the mood for today?"
 
     else:
