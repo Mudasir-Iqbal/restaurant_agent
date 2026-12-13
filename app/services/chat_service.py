@@ -33,6 +33,39 @@ def _add_item(cart, item, price, quantity=1):
             return
     cart.append({"menu_item_id": item["_id"], "name": item["name"], "quantity": quantity, "unit_price_pkr": price})
 
+def _normalize_cart(db, cart, branch):
+    """Merge duplicate cart rows and refresh names/prices from the menu."""
+    normalized = {}
+    for line in cart or []:
+        item_id = line.get("menu_item_id")
+        item = db["menu_items"].find_one({"_id": item_id, "is_orderable": True}) if item_id is not None else None
+        if not item and isinstance(item_id, str):
+            try:
+                from bson import ObjectId
+                if ObjectId.is_valid(item_id):
+                    item = db["menu_items"].find_one({"_id": ObjectId(item_id), "is_orderable": True})
+            except Exception:
+                item = None
+        name = item.get("name") if item else line.get("name", "Menu item")
+        price = get_branch_price(item, branch) if item else None
+        if price is None:
+            price = line.get("unit_price_pkr", 0)
+        try:
+            quantity = max(1, int(line.get("quantity", 1)))
+        except (TypeError, ValueError):
+            quantity = 1
+        key = str(item_id) if item_id is not None else _clean(name)
+        if key in normalized:
+            normalized[key]["quantity"] += quantity
+        else:
+            normalized[key] = {
+                "menu_item_id": item.get("_id", item_id) if item else item_id,
+                "name": name,
+                "quantity": quantity,
+                "unit_price_pkr": price,
+            }
+    return list(normalized.values())
+
 def handle_chat(db, session_id, message, requested_branch="PECHS", response_language="en"):
     text = message.strip()
     lower = _clean(text)
@@ -48,7 +81,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     }
     session["preferences"] = merge_preferences(session.get("preferences"), text)
     branch = requested_branch if requested_branch in {"PECHS", "Gulshan-e-Iqbal"} else session.get("branch", "PECHS")
-    cart = session.get("cart", [])
+    cart = _normalize_cart(db, session.get("cart", []), branch)
     removed_items = []
     if branch != session.get("branch", branch):
         retained = []
@@ -122,7 +155,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         reply = "Yeh selection ab available nahi. Menu se dobara item choose karein." if is_roman_urdu else "That selection is no longer available. Please choose an item again."
     elif stage == "awaiting_item_selection" and not selected_item_override and (_is_yes(lower) or _is_no(lower)):
         reply = "Neeche diye gaye options mein se ek dish select karein." if is_roman_urdu else "Please choose one of the menu options shown below."
-    elif any(term in lower for term in ("show me our order", "show my order", "show order", "review", "my cart", "cart dikhao", "order dikhao", "order dikha")):
+    elif any(term in lower for term in ("show me our order", "show my order", "show order", "show cart", "review", "my cart", "cart dikhao", "cart mein kya", "cart me kya", "order dikhao", "order dikha")) or re.search(r"\\b(?:what|whats|display|mera|mere|my)\\b.*\\b(?:cart|order)\\b", lower):
         reply = cart_review()
 
     elif any(term in lower for term in ("cancel all", "all items cancel", "all order item cancel", "clear cart", "empty cart", "sab cancel", "saray items cancel")):
@@ -385,6 +418,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         notice = ("Branch " + branch + " select hui hai. Yeh unavailable items cart se remove kar diye hain: " + removed + ". Updated order check kar lein. " if is_roman_urdu else "Branch changed to " + branch + ". I removed these unavailable items from your cart: " + removed + ". Please review your updated order. ")
         reply = notice + reply
 
+    cart = _normalize_cart(db, cart, branch)
     session["cart"] = cart
     session["history"] = (session.get("history", []) + [
         {"role": "user", "text": text, "at": datetime.now(timezone.utc)},
@@ -398,7 +432,7 @@ def get_session(db, session_id):
     session = db["chat_sessions"].find_one({"_id": session_id})
     if not session:
         return {"cart": [], "subtotal_pkr": 0, "history": [], "branch": "PECHS"}
-    cart = session.get("cart", [])
+    cart = _normalize_cart(db, session.get("cart", []), session.get("branch", "PECHS"))
     return {
         "cart": cart, "subtotal_pkr": _cart_total(cart),
         "history": [{"role": item["role"], "text": item["text"]} for item in session.get("history", [])],
