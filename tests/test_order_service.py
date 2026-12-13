@@ -65,7 +65,7 @@ class SafeCheckoutTests(unittest.TestCase):
             "unit_price_pkr": 450,
         }]
         self.session = {"cart_intent_id": "cart-intent-1"}
-        self.menu_status_patch = patch("app.services.order_service.MENU_DATA_STATUS", "verified")
+        self.menu_status_patch = patch("app.services.order_service.get_menu_data_status", return_value="verified")
         self.demo_orders_patch = patch("app.services.order_service.ALLOW_DEMO_ORDERS", False)
         self.menu_status_patch.start()
         self.demo_orders_patch.start()
@@ -83,7 +83,7 @@ class SafeCheckoutTests(unittest.TestCase):
         self.assertEqual(len(self.db.orders.items), 1)
 
     def test_synthetic_menu_blocks_real_checkout_by_default(self):
-        with patch("app.services.order_service.MENU_DATA_STATUS", "synthetic_demo"):
+        with patch("app.services.order_service.get_menu_data_status", return_value="synthetic_demo"):
             result = submit_order(self.db, "session-1", "PECHS", self.cart, self.session)
         self.assertEqual(result["status"], "blocked")
         self.assertEqual(result["reason"], "menu_data_not_verified")
