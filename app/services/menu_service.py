@@ -148,3 +148,14 @@ def get_recommendation(db, category, branch, exclude_ids=None):
         if price is not None:
             return item, price
     return None
+
+
+
+def ensure_order_indexes(db):
+    """Create the unique idempotency index used to prevent duplicate checkout records."""
+    db["orders"].create_index(
+        "idempotency_key",
+        unique=True,
+        sparse=True,
+        name="uniq_order_idempotency_key",
+    )
