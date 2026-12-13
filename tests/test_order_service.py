@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
@@ -64,6 +65,14 @@ class SafeCheckoutTests(unittest.TestCase):
             "unit_price_pkr": 450,
         }]
         self.session = {"cart_intent_id": "cart-intent-1"}
+        self.menu_status_patch = patch("app.services.order_service.MENU_DATA_STATUS", "verified")
+        self.demo_orders_patch = patch("app.services.order_service.ALLOW_DEMO_ORDERS", False)
+        self.menu_status_patch.start()
+        self.demo_orders_patch.start()
+
+    def tearDown(self):
+        self.menu_status_patch.stop()
+        self.demo_orders_patch.stop()
 
     def test_duplicate_confirmation_returns_existing_order(self):
         first = submit_order(self.db, "session-1", "PECHS", self.cart, self.session)
