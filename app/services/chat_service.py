@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from app.core.config import MENU_DATA_STATUS
 from app.services.action_contract import build_action_result
 from app.services.order_service import submit_order
-from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
+from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price, get_menu_data_status
 from app.services.llm_service import grounded_menu_answer, generate_action_reply
 from app.services.recommendation_service import get_smart_pairing, merge_preferences
 from app.services.intent_service import classify_intent
@@ -516,7 +516,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             order=action_order,
             reason=action_reason,
             allowed_next_step=allowed_next_step,
-            menu_data_status=MENU_DATA_STATUS,
+            menu_data_status=get_menu_data_status(db),
         )
         generated_reply = generate_action_reply(action_result, text, session.get("history", []), response_language)
         if generated_reply:
