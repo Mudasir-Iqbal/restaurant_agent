@@ -146,3 +146,5 @@
   .main-area{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
 }
 @media(min-width:601px){.mobile-cart-trigger,.cart-sheet-backdrop{display:none!important}}
+
+@media(max-width:600px){.app-shell:has(.composer input:focus) .mobile-cart-trigger{display:none}}
