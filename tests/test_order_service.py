@@ -82,6 +82,13 @@ class SafeCheckoutTests(unittest.TestCase):
         self.assertEqual(first["order"]["id"], second["order"]["id"])
         self.assertEqual(len(self.db.orders.items), 1)
 
+    def test_synthetic_menu_blocks_real_checkout_by_default(self):
+        with patch("app.services.order_service.MENU_DATA_STATUS", "synthetic_demo"):
+            result = submit_order(self.db, "session-1", "PECHS", self.cart, self.session)
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["reason"], "menu_data_not_verified")
+        self.assertEqual(len(self.db.orders.items), 0)
+
     def test_unavailable_item_blocks_checkout(self):
         self.item["is_orderable"] = False
         result = submit_order(self.db, "session-1", "PECHS", self.cart, self.session)
