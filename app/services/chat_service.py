@@ -118,16 +118,34 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             selection_error = True
         session["pending_menu_item_ids"] = []
 
-    def match_cart_line(phrase):
+    def match_cart_lines(phrase):
         phrase = _clean(phrase)
+        phrase = re.sub(r"^(?:the|my|a|an)\\s+", "", phrase).strip()
+        direct = []
         for line in cart:
             name = _clean(line.get("name", ""))
-            if phrase and (phrase in name or name in phrase):
-                return line
-            words = name.split()
-            if len(phrase.split()) >= 2 and phrase.split() == words[:len(phrase.split())]:
-                return line
-        return None
+            if phrase and (phrase == name or phrase in name or name in phrase):
+                direct.append(line)
+        if direct:
+            return direct
+
+        category_aliases = {
+            "drink": {"beverages", "beverage", "drink", "drinks"},
+            "drinks": {"beverages", "beverage", "drink", "drinks"},
+            "beverage": {"beverages", "beverage", "drink", "drinks"},
+            "beverages": {"beverages", "beverage", "drink", "drinks"},
+        }
+        wanted_categories = category_aliases.get(phrase)
+        if wanted_categories:
+            matches = []
+            for line in cart:
+                item_id = line.get("menu_item_id")
+                item = db["menu_items"].find_one({"_id": item_id}) if item_id is not None else None
+                category = _clean(item.get("category", "")) if item else ""
+                if category in wanted_categories:
+                    matches.append(line)
+            return matches
+        return []
 
     def cart_review():
         if not cart:
@@ -174,12 +192,17 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     elif intent["name"] == "remove_item" or any(term in lower for term in ("remove ", "delete ", "take off ", "hatao", "nikal do", "remove kar")):
         target = re.sub(r"^.*?\b(?:remove|delete|take off)\b", "", lower).strip()
         target = re.sub(r"\b(?:from my cart|from cart|please|kardo|kar do|plz)\b", "", target).strip()
-        line = match_cart_line(target)
-        if line:
+        target = re.sub(r"^(?:the|my|a|an)\\s+", "", target).strip()
+        matched_lines = match_cart_lines(target)
+        if len(matched_lines) == 1:
+            line = matched_lines[0]
             name = line["name"]
             cart = [entry for entry in cart if entry is not line]
             session["stage"] = "ordering"
             reply = (f"{name} cart se remove kar diya hai. Subtotal PKR {_cart_total(cart):,.0f}." if is_roman_urdu else f"Removed {name} from your cart. Your subtotal is PKR {_cart_total(cart):,.0f}.")
+        elif len(matched_lines) > 1:
+            names = ", ".join(line["name"] for line in matched_lines)
+            reply = (f"Cart mein multiple drinks hain: {names}. Kaunsa remove karna hai?" if is_roman_urdu else f"There is more than one drink in your cart: {names}. Which one should I remove?")
         else:
             reply = "Yeh item current cart mein nahi mila." if is_roman_urdu else "I couldn't match that item in your current cart."
 
