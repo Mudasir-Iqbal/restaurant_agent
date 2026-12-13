@@ -1,8 +1,7 @@
 import re
 from uuid import uuid4
 from datetime import datetime, timezone
-from pymongo.errors import DuplicateKeyError
-from app.core.config import MENU_DATA_STATUS, ALLOW_DEMO_ORDERS
+from app.core.config import MENU_DATA_STATUS
 from app.services.action_contract import build_action_result
 from app.services.order_service import submit_order
 from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
@@ -80,6 +79,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     action_status = None
     action_reason = None
     action_item = None
+    action_suggestion = None
     action_order = None
     allowed_next_step = None
     is_roman_urdu = response_language == "roman_urdu"
@@ -453,6 +453,12 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                 )
             if pairing:
                 suggested = pairing["item"]
+                action_suggestion = {
+                    "id": str(suggested["_id"]),
+                    "name": suggested["name"],
+                    "price_pkr": pairing["price"],
+                    "sensory_copy": pairing["sensory_copy"] if is_roman_urdu else pairing["sensory_copy_en"],
+                }
                 session["suggested_item_id"] = suggested["_id"]
                 session["suggested_kind"] = "pairing"
                 session["stage"] = "awaiting_recommendation"
@@ -496,6 +502,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
             subtotal_pkr=_cart_total(cart),
             next_state=session.get("stage", "ordering"),
             item=action_item,
+            suggestion=action_suggestion,
             order=action_order,
             reason=action_reason,
             allowed_next_step=allowed_next_step,
