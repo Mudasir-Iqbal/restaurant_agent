@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pymongo.errors import DuplicateKeyError
 from app.core.config import MENU_DATA_STATUS, ALLOW_DEMO_ORDERS
 from app.services.action_contract import build_action_result
+from app.services.order_service import submit_order
 from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
 from app.services.llm_service import grounded_menu_answer, generate_action_reply
 from app.services.recommendation_service import get_smart_pairing, merge_preferences
@@ -278,27 +279,37 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                     reply = "Aapka order cancel kar diya gaya hai. Cancellation 5 minutes ke andar ki gayi thi." if is_roman_urdu else "Your order has been cancelled. The cancellation was requested within the 5-minute window."
                 else:
                     reply = "Maazrat, order cancel karne ke 5 minutes guzar chuke hain. Ab yeh order cancel nahi ho sakta." if is_roman_urdu else "Sorry, the 5-minute cancellation window has expired. This order can no longer be cancelled."
-    elif lower in {_clean(x) for x in CONFIRM}:
-        if removed_items:
-            removed = ", ".join(removed_items)
-            reply = ("Order submit nahi hua. " + branch + " branch par yeh items available nahi thay, is liye cart se remove kar diye: " + removed + ". Updated cart check karke dobara confirm karein." if is_roman_urdu else "I have not submitted the order. After switching to " + branch + ", these items were unavailable and removed: " + removed + ". Please review the updated cart and confirm again.")
-            removed_items = []
-        elif not cart:
-            reply = "Aapka cart khaali hai. Pehle batayein kya order karna chahenge." if is_roman_urdu else "Your cart is empty. Tell me what you'd like to order first."
-        else:
-            total = _cart_total(cart)
-            order = {"session_id": session_id, "branch": branch, "items": cart, "subtotal_pkr": total,
-                     "status": "placed", "created_at": datetime.now(timezone.utc)}
-            result = db["orders"].insert_one(order)
+    elif intent["name"] == "confirm_order" or lower in {_clean(x) for x in CONFIRM}:
+        action_name = "place_order"
+        outcome = submit_order(db, session_id, branch, cart, session)
+        action_status = outcome["status"]
+        action_reason = outcome.get("reason")
+        if action_status in {"success", "duplicate"}:
             cart = []
             session["cart"] = []
+            session["cart_intent_id"] = None
             session["stage"] = "ordering"
             session["suggested_item_id"] = None
             session["suggested_kind"] = None
             session["declined_suggestions"] = []
             session["upsell_offered"] = []
-            reply = (f'Aapka order place ho gaya hai! Order #{str(result.inserted_id)[-6:].upper()}, total PKR {total:,}. Restaurant team ab isay process kar sakti hai.' if is_roman_urdu else f'Your order is placed! Order #{str(result.inserted_id)[-6:].upper()} for PKR {total:,}. The restaurant team can now process it.')
-            session["last_order_id"] = str(result.inserted_id)
+            action_order = outcome.get("order")
+            if action_order:
+                session["last_order_id"] = action_order["id"]
+                order_number = action_order["id"][-6:].upper()
+                total = action_order["total_pkr"]
+                reply = (f"Aapka order place ho gaya hai! Order #{order_number}, total PKR {total:,}." if is_roman_urdu else f"Your order is placed! Order #{order_number} for PKR {total:,}.")
+        elif action_status == "empty":
+            reply = "Aapka cart khaali hai. Pehle batayein kya order karna chahenge." if is_roman_urdu else "Your cart is empty. Tell me what you'd like to order first."
+        elif action_reason == "menu_data_not_verified":
+            reply = ("Abhi order submit nahi hua, kyun ke menu aur prices demo data hain, verified restaurant data nahi. Approved menu verify hone ke baad real order confirmation enable hogi." if is_roman_urdu else "I haven't submitted the order because this menu and its prices are synthetic demo data, not verified restaurant information. Order submission will be enabled after the approved restaurant menu is verified.")
+        elif action_reason == "items_no_longer_orderable":
+            names = ", ".join(outcome.get("items", []))
+            reply = ("Order submit nahi hua. Yeh items ab is branch par orderable nahi hain: " + names + ". Cart review karke unavailable items remove karein." if is_roman_urdu else "I haven't submitted the order. These items are no longer orderable at this branch: " + names + ". Please review the cart and remove them.")
+        elif action_reason == "price_changed":
+            reply = ("Menu prices update hui hain. Naya subtotal PKR " + f"{outcome.get('subtotal_pkr', _cart_total(cart)):,.0f}" + " hai. Review karke dobara confirm karein." if is_roman_urdu else "Menu prices have changed. The updated subtotal is PKR " + f"{outcome.get('subtotal_pkr', _cart_total(cart)):,.0f}" + ". Please review and confirm again.")
+        else:
+            reply = "Order abhi submit nahi hua. Cart review karke dobara confirm karein." if is_roman_urdu else "The order wasn't submitted. Please review the cart and try confirming again."
 
     elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and _is_no(lower):
         declined_id = session.get("suggested_item_id")
