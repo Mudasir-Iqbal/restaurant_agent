@@ -4,7 +4,7 @@ from google import genai
 from google.genai import types
 
 from app.core.config import GEMINI_API_KEY, GEMINI_CHAT_MODEL, MENU_DATA_STATUS
-from app.services.menu_service import get_branch_price
+from app.services.menu_service import get_branch_price, get_menu_data_status
 
 EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIMENSIONS = 768
@@ -74,6 +74,12 @@ def grounded_menu_answer(db, question, branch, history=None, response_language="
             )
 
     menu_context = "\n".join(rows)
+    catalog_status = get_menu_data_status(db)
+    catalog_notice = (
+        "The source catalog is synthetic demo data, not a live restaurant feed."
+        if catalog_status == "synthetic_demo"
+        else "The active menu catalog has been approved. Do not imply live stock quantities unless a live inventory source is provided."
+    )
     retrieved = _retrieve_knowledge(db, question)
     knowledge_context = "\n\n".join(
         f'[{hit.get("doc_type", "knowledge")}] {hit.get("title", "")}\n{hit.get("text", "")}'
@@ -91,7 +97,7 @@ Do not upsell in every reply. Offer at most one relevant complementary suggestio
 Use only the facts in ACTIVE MENU and RETRIEVED KNOWLEDGE. Never invent dishes, prices, ingredients, availability, discounts, or restaurant policies.
 ACTIVE MENU is authoritative for item names, prices, and whether an item can be ordered at the selected branch.
 Use retrieved knowledge only for relevant supporting information. Do not expose supplier or internal inventory information.
-The source catalog is synthetic demo data, not a live restaurant feed. Never claim that stock quantities are live or guaranteed.
+{catalog_notice} Never claim that stock quantities are live or guaranteed.
 Dietary/allergen fields are unverified. Never promise an item is allergen-free or give definitive allergen assurances; direct the customer to confirm with restaurant staff.
 Deals are not active unless explicitly present as orderable menu items. Do not advertise draft deals.
 Only recommend items listed in ACTIVE MENU. If a requested item is absent, say it is not currently listed.
