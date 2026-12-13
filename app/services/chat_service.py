@@ -290,36 +290,47 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
                     reply = "Maazrat, order cancel karne ke 5 minutes guzar chuke hain. Ab yeh order cancel nahi ho sakta." if is_roman_urdu else "Sorry, the 5-minute cancellation window has expired. This order can no longer be cancelled."
     elif intent["name"] == "confirm_order" or lower in {_clean(x) for x in CONFIRM}:
         action_name = "place_order"
-        outcome = submit_order(db, session_id, branch, cart, session)
-        action_status = outcome["status"]
-        action_reason = outcome.get("reason")
-        if action_status in {"success", "duplicate"}:
-            cart = []
-            session["cart"] = []
-            session["cart_intent_id"] = None
-            session["stage"] = "ordering"
-            session["suggested_item_id"] = None
-            session["suggested_kind"] = None
-            session["declined_suggestions"] = []
-            session["upsell_offered"] = []
-            action_order = outcome.get("order")
-            if action_order:
-                session["last_order_id"] = action_order["id"]
-                order_number = action_order["id"][-6:].upper()
-                total = action_order["total_pkr"]
-                reply = (f"Aapka order place ho gaya hai! Order #{order_number}, total PKR {total:,}." if is_roman_urdu else f"Your order is placed! Order #{order_number} for PKR {total:,}.")
-        elif action_status == "empty":
-            reply = "Aapka cart khaali hai. Pehle batayein kya order karna chahenge." if is_roman_urdu else "Your cart is empty. Tell me what you'd like to order first."
-        elif action_reason == "menu_data_not_verified":
-            reply = ("Abhi order submit nahi hua, kyun ke menu aur prices demo data hain, verified restaurant data nahi. Approved menu verify hone ke baad real order confirmation enable hogi." if is_roman_urdu else "I haven't submitted the order because this menu and its prices are synthetic demo data, not verified restaurant information. Order submission will be enabled after the approved restaurant menu is verified.")
-        elif action_reason == "items_no_longer_orderable":
-            names = ", ".join(outcome.get("items", []))
-            reply = ("Order submit nahi hua. Yeh items ab is branch par orderable nahi hain: " + names + ". Cart review karke unavailable items remove karein." if is_roman_urdu else "I haven't submitted the order. These items are no longer orderable at this branch: " + names + ". Please review the cart and remove them.")
-        elif action_reason == "price_changed":
-            reply = ("Menu prices update hui hain. Naya subtotal PKR " + f"{outcome.get('subtotal_pkr', _cart_total(cart)):,.0f}" + " hai. Review karke dobara confirm karein." if is_roman_urdu else "Menu prices have changed. The updated subtotal is PKR " + f"{outcome.get('subtotal_pkr', _cart_total(cart)):,.0f}" + ". Please review and confirm again.")
+        if removed_items:
+            action_status = "blocked"
+            action_reason = "branch_items_unavailable"
+            names = ", ".join(removed_items)
+            reply = ("Branch change ke baad kuch items available nahi rahe: " + names + ". Updated cart review karke dobara confirm karein." if is_roman_urdu else "Some items became unavailable after the branch change: " + names + ". Please review the updated cart and confirm again.")
         else:
-            reply = "Order abhi submit nahi hua. Cart review karke dobara confirm karein." if is_roman_urdu else "The order wasn't submitted. Please review the cart and try confirming again."
-
+            outcome = submit_order(db, session_id, branch, cart, session)
+            action_status = outcome["status"]
+            action_reason = outcome.get("reason")
+            if action_status in {"success", "duplicate"}:
+                cart = []
+                session["cart"] = []
+                session["cart_intent_id"] = None
+                session["stage"] = "ordering"
+                session["suggested_item_id"] = None
+                session["suggested_kind"] = None
+                session["declined_suggestions"] = []
+                session["upsell_offered"] = []
+                action_order = outcome.get("order")
+                if action_order:
+                    session["last_order_id"] = action_order["id"]
+                    order_number = action_order["id"][-6:].upper()
+                    total = action_order["total_pkr"]
+                    if action_order.get("status") == "placed":
+                        reply = (f"Aapka order place ho gaya hai! Order #{order_number}, total PKR {total:,}." if is_roman_urdu else f"Your order is placed! Order #{order_number} for PKR {total:,}.")
+                    else:
+                        action_status = "blocked"
+                        action_reason = "already_processed_terminal"
+                        reply = ("Yeh order pehle process ho chuka tha aur ab active nahi hai. Naya order banane ke liye items dobara cart mein add karein." if is_roman_urdu else "This checkout was already processed and that order is no longer active. Add the items to your cart again to create a new order.")
+            elif action_status == "empty":
+                reply = "Aapka cart khaali hai. Pehle batayein kya order karna chahenge." if is_roman_urdu else "Your cart is empty. Tell me what you would like to order first."
+            elif action_reason == "menu_data_not_verified":
+                reply = ("Abhi order submit nahi hua, kyun ke menu aur prices demo data hain, verified restaurant data nahi. Approved menu verify hone ke baad real order confirmation enable hogi." if is_roman_urdu else "I have not submitted the order because this menu and its prices are synthetic demo data, not verified restaurant information. Order submission will be enabled after the approved restaurant menu is verified.")
+            elif action_reason == "items_no_longer_orderable":
+                names = ", ".join(outcome.get("items", []))
+                reply = ("Order submit nahi hua. Yeh items ab is branch par orderable nahi hain: " + names + ". Cart review karke unavailable items remove karein." if is_roman_urdu else "I have not submitted the order. These items are no longer orderable at this branch: " + names + ". Please review the cart and remove them.")
+            elif action_reason == "price_changed":
+                total = outcome.get("subtotal_pkr", _cart_total(cart))
+                reply = ("Menu prices update hui hain. Naya subtotal PKR " + f"{total:,.0f}" + " hai. Review karke dobara confirm karein." if is_roman_urdu else "Menu prices have changed. The updated subtotal is PKR " + f"{total:,.0f}" + ". Please review and confirm again.")
+            else:
+                reply = "Order abhi submit nahi hua. Cart review karke dobara confirm karein." if is_roman_urdu else "The order was not submitted. Please review the cart and try confirming again."
     elif stage in {"awaiting_drink_choice", "awaiting_recommendation", "awaiting_dessert"} and _is_no(lower):
         declined_id = session.get("suggested_item_id")
         if declined_id and declined_id not in session["declined_suggestions"]:
