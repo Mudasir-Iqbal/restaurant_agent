@@ -2,7 +2,7 @@
 
 A restaurant chatbot MVP with a polished React interface, FastAPI backend, and MongoDB persistence. The current milestone focuses on one workflow: browse the menu, build a cart through conversation, receive menu-grounded recommendations, and confirm an order.
 
-> The included Urban Tandoor menu and prices are synthetic demo data. The API reports this provenance. Order submission is blocked unless MENU_DATA_STATUS=verified, or ALLOW_DEMO_ORDERS=true is explicitly enabled for a labelled demo environment. Replace the catalog with approved restaurant data before production use.
+> The included Urban Tandoor menu and prices are synthetic demo data. The API reports this provenance. Order submission is blocked unless both MENU_DATA_STATUS=verified and MongoDB's menu_catalog_meta.active_catalog marker is explicitly approved (`status=verified`, `verified=true`), or ALLOW_DEMO_ORDERS=true is explicitly enabled for a labelled demo environment. Replace the catalog with approved restaurant data before production use.
 
 ## Current scope
 
@@ -46,6 +46,10 @@ restaurant_agent/
 ├── .env.example
 └── requirements.txt
 ```
+
+
+
+To promote a catalog, first replace the demo menu records with an approved restaurant catalog and validate every branch price/orderability field. Only after that audit, set `MENU_DATA_STATUS=verified` and update `menu_catalog_meta` document `_id=active_catalog` to `{status: "verified", verified: true}`. Setting the environment variable alone does not unlock checkout.
 
 ## 1. Backend setup
 
