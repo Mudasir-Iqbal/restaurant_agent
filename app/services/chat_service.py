@@ -12,7 +12,7 @@ from app.services.intent_service import classify_intent
 
 YES = {"yes", "y", "yeah", "yep", "yup", "haan", "han", "jee", "ji", "yes please", "haan please", "han please", "add it", "add kar do", "kar do"}
 NO = {"no", "n", "nope", "nahi", "nahin", "skip", "no thanks", "rehne do"}
-CONFIRM = {"confirm", "place order", "finalize", "confirm order", "order confirm", "haan place kar do", "done"}
+CONFIRM = {"confirm order", "place order", "finalize order", "order confirm", "submit order", "haan place kar do"}
 
 def _clean(value):
     return re.sub(r"[^a-z0-9\s]", " ", (value or "").casefold()).strip()
@@ -189,6 +189,9 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     elif stage == "awaiting_item_selection" and not selected_item_override and (_is_yes(lower) or _is_no(lower)):
         reply = "Neeche diye gaye options mein se ek dish select karein." if is_roman_urdu else "Please choose one of the menu options shown below."
     elif intent["name"] == "view_cart" or any(term in lower for term in ("show me our order", "show my order", "show order", "show cart", "review", "my cart", "cart dikhao", "cart mein kya", "cart me kya", "order dikhao", "order dikha")) or re.search(r"\b(?:what|whats|display|mera|mere|my)\b.*\b(?:cart|order)\b", lower):
+        action_name = "view_cart"
+        action_status = "success" if cart else "empty"
+        allowed_next_step = "ask_for_checkout_confirmation" if cart else None
         reply = cart_review()
 
     elif intent["name"] == "clear_cart" or any(term in lower for term in ("cancel all", "all items cancel", "all order item cancel", "clear cart", "empty cart", "sab cancel", "saray items cancel")):
@@ -206,7 +209,10 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         target = re.sub(r"\b(?:from my cart|from cart|please|kardo|kar do|plz)\b", "", target).strip()
         target = re.sub(r"^(?:the|my|a|an)\s+", "", target).strip()
         matched_lines = match_cart_lines(target)
+        action_name = "remove_item"
+        action_status = "not_found"
         if len(matched_lines) == 1:
+            action_status = "success"
             line = matched_lines[0]
             name = line["name"]
             cart = [entry for entry in cart if entry is not line]
@@ -225,7 +231,10 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         line = next((entry for entry in cart if _clean(entry.get("name", "")) in lower), None)
         if not line:
             line = next((entry for entry in cart if " ".join(_clean(entry.get("name", "")).split()[:2]) in lower), None)
+        action_name = "update_quantity"
+        action_status = "needs_clarification"
         if line and quantity is not None and 0 <= quantity <= 20:
+            action_status = "success"
             if quantity == 0:
                 cart = [entry for entry in cart if entry is not line]
                 reply = (f'{line["name"]} cart se remove kar diya hai.' if is_roman_urdu else f'Removed {line["name"]} from your cart.')
