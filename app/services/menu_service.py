@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from pymongo import UpdateOne
-from app.core.config import ROOT_DIR
+from app.core.config import ROOT_DIR, MENU_DATA_STATUS
 
 DATASET = ROOT_DIR / "data" / "json" / "Urban_Tandoor_Complete_Menu_Catalog.json"
 
@@ -55,7 +55,14 @@ def build_menu_documents():
 
 
 def seed_menu_if_empty(db):
-    """Idempotently add missing catalog items without overwriting admin-edited menu data."""
+    """Seed only the explicitly synthetic demo catalog; never mix it into verified menu data."""
+    if MENU_DATA_STATUS != "synthetic_demo":
+        return 0
+    db["menu_catalog_meta"].update_one(
+        {"_id": "active_catalog"},
+        {"$setOnInsert": {"status": "synthetic_demo", "verified": False}},
+        upsert=True,
+    )
     collection = db["menu_items"]
     collection.create_index([("name", "text"), ("category", "text")], name="menu_text_search")
     collection.create_index("is_orderable")
@@ -148,3 +155,23 @@ def get_recommendation(db, category, branch, exclude_ids=None):
         if price is not None:
             return item, price
     return None
+
+
+
+def ensure_order_indexes(db):
+    """Create the unique idempotency index used to prevent duplicate checkout records."""
+    db["orders"].create_index(
+        "idempotency_key",
+        unique=True,
+        sparse=True,
+        name="uniq_order_idempotency_key",
+    )
+
+
+
+def get_menu_data_status(db):
+    """Require both deployment configuration and a database catalog approval marker."""
+    if MENU_DATA_STATUS != "verified":
+        return "synthetic_demo"
+    marker = db["menu_catalog_meta"].find_one({"_id": "active_catalog"}) or {}
+    return "verified" if marker.get("status") == "verified" and marker.get("verified") is True else "synthetic_demo"

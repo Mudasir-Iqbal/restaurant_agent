@@ -15,7 +15,7 @@ from starlette.responses import JSONResponse
 from app.api.routes import router
 from app.core.config import APP_NAME, FRONTEND_ORIGINS
 from app.db.mongo import check_database, close_database, get_database
-from app.services.menu_service import seed_menu_if_empty
+from app.services.menu_service import seed_menu_if_empty, ensure_order_indexes
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
@@ -50,8 +50,10 @@ def _run_vector_ingestion():
 async def lifespan(app: FastAPI):
     if check_database():
         try:
-            seeded = seed_menu_if_empty(get_database())
-            print(f"MongoDB connected. Inserted {seeded} missing menu items.", flush=True)
+            db = get_database()
+            seeded = seed_menu_if_empty(db)
+            ensure_order_indexes(db)
+            print(f"MongoDB connected. Inserted {seeded} missing menu items; order idempotency index is ready.", flush=True)
         except Exception as exc:
             print("Menu seeding failed:", exc, flush=True)
 
