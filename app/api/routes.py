@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.db.mongo import get_database
 from app.core.config import ADMIN_API_TOKEN, MENU_DATA_STATUS
 from app.services.chat_service import handle_chat, get_session, reset_session
-from app.services.menu_service import get_branch_price
+from app.services.menu_service import get_branch_price, get_menu_data_status
 
 router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ def menu(branch: str = "PECHS", category: str | None = None, q: str | None = Non
             if price is not None:
                 response.append({"id": item["_id"], "name": item["name"], "category": item["category"],
                                  "description": item.get("description", ""), "price_pkr": price, "available": True})
-        return {"branch": branch, "items": response, "data_status": MENU_DATA_STATUS}
+        return {"branch": branch, "items": response, "data_status": get_menu_data_status(db)}
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
 
