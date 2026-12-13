@@ -1,7 +1,6 @@
 import re
 from uuid import uuid4
 from datetime import datetime, timezone
-from app.core.config import MENU_DATA_STATUS
 from app.services.action_contract import build_action_result
 from app.services.order_service import submit_order
 from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price, get_menu_data_status
