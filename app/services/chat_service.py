@@ -120,7 +120,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
 
     def match_cart_lines(phrase):
         phrase = _clean(phrase)
-        phrase = re.sub(r"^(?:the|my|a|an)\\s+", "", phrase).strip()
+        phrase = re.sub(r"^(?:the|my|a|an)\s+", "", phrase).strip()
         direct = []
         for line in cart:
             name = _clean(line.get("name", ""))
@@ -192,7 +192,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     elif intent["name"] == "remove_item" or any(term in lower for term in ("remove ", "delete ", "take off ", "hatao", "nikal do", "remove kar")):
         target = re.sub(r"^.*?\b(?:remove|delete|take off)\b", "", lower).strip()
         target = re.sub(r"\b(?:from my cart|from cart|please|kardo|kar do|plz)\b", "", target).strip()
-        target = re.sub(r"^(?:the|my|a|an)\\s+", "", target).strip()
+        target = re.sub(r"^(?:the|my|a|an)\s+", "", target).strip()
         matched_lines = match_cart_lines(target)
         if len(matched_lines) == 1:
             line = matched_lines[0]
