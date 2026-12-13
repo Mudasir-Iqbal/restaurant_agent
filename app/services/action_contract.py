@@ -10,6 +10,7 @@ def build_action_result(
     subtotal_pkr,
     next_state,
     item=None,
+    suggestion=None,
     order=None,
     reason=None,
     allowed_next_step=None,
@@ -20,9 +21,10 @@ def build_action_result(
         "schema_version": 1,
         "action": action,
         "status": status,
-        "verified": True,
+        "backend_verified": True,
         "branch": branch,
         "item": item,
+        "suggestion": suggestion,
         "cart": [
             {
                 "name": line.get("name"),
