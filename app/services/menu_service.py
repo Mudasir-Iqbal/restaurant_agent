@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from pymongo import UpdateOne
-from app.core.config import ROOT_DIR
+from app.core.config import ROOT_DIR, MENU_DATA_STATUS
 
 DATASET = ROOT_DIR / "data" / "json" / "Urban_Tandoor_Complete_Menu_Catalog.json"
 
@@ -55,7 +55,9 @@ def build_menu_documents():
 
 
 def seed_menu_if_empty(db):
-    """Idempotently add missing catalog items without overwriting admin-edited menu data."""
+    """Seed only the explicitly synthetic demo catalog; never mix it into verified menu data."""
+    if MENU_DATA_STATUS != "synthetic_demo":
+        return 0
     collection = db["menu_items"]
     collection.create_index([("name", "text"), ("category", "text")], name="menu_text_search")
     collection.create_index("is_orderable")
