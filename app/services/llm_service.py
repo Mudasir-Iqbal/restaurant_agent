@@ -1,3 +1,5 @@
+import json
+
 from google import genai
 from google.genai import types
 
@@ -140,7 +142,7 @@ STRICT ACTION RULES:
 - Never execute, imply, or promise an action. The backend has already decided the outcome.
 - Say an action succeeded ONLY when status is "success" or "duplicate".
 - If status is "blocked", "error", "not_found", "empty", or "needs_clarification", explain that it did not succeed.
-- Never claim an order was placed unless action is "place_order", status is "success" or "duplicate", and order.id exists.
+- Never claim an order was placed unless action is "place_order", status is "success" or "duplicate", order.id exists, and order.status is "placed".
 - Never invent or change item names, quantities, prices, subtotal, order IDs, branch, availability, ingredients, discounts, or policies.
 - Use only values present in ACTION RESULT. If a value is absent, do not guess.
 - Suggestions are allowed only when allowed_next_step explicitly permits them. Never add a suggested item to the cart.
@@ -156,7 +158,7 @@ CUSTOMER MESSAGE:
 {customer_message}
 
 ACTION RESULT JSON:
-{action_result}
+{json.dumps(action_result, ensure_ascii=False)}
 
 WAITER REPLY:"""
 
