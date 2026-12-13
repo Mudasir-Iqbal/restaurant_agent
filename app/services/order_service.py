@@ -61,14 +61,15 @@ def submit_order(db, session_id, branch, cart, session):
     total = sum(line["unit_price_pkr"] * line["quantity"] for line in cart)
 
     if existing:
+        existing_status = existing.get("status", "placed")
         return {
-            "status": "duplicate",
-            "reason": "already_processed",
-            "cart": [],
+            "status": "duplicate" if existing_status == "placed" else "blocked",
+            "reason": "already_processed" if existing_status == "placed" else "already_processed_terminal",
+            "cart": [] if existing_status == "placed" else cart,
             "subtotal_pkr": existing.get("subtotal_pkr", total),
             "order": {
                 "id": str(existing["_id"]),
-                "status": existing.get("status", "placed"),
+                "status": existing_status,
                 "total_pkr": existing.get("subtotal_pkr", total),
             },
         }
@@ -92,6 +93,18 @@ def submit_order(db, session_id, branch, cart, session):
             raise
         order_id = existing["_id"]
         total = existing.get("subtotal_pkr", total)
+        if existing.get("status", "placed") != "placed":
+            return {
+                "status": "blocked",
+                "reason": "already_processed_terminal",
+                "cart": cart,
+                "subtotal_pkr": total,
+                "order": {
+                    "id": str(order_id),
+                    "status": existing.get("status"),
+                    "total_pkr": total,
+                },
+            }
         status = "duplicate"
         order_doc = existing
 
