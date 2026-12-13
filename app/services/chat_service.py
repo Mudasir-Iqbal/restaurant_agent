@@ -1,7 +1,11 @@
 import re
+from uuid import uuid4
 from datetime import datetime, timezone
+from pymongo.errors import DuplicateKeyError
+from app.core.config import MENU_DATA_STATUS, ALLOW_DEMO_ORDERS
+from app.services.action_contract import build_action_result
 from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
-from app.services.llm_service import grounded_menu_answer
+from app.services.llm_service import grounded_menu_answer, generate_action_reply
 from app.services.recommendation_service import get_smart_pairing, merge_preferences
 from app.services.intent_service import classify_intent
 
@@ -71,7 +75,12 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     text = message.strip()
     lower = _clean(text)
     intent = classify_intent(text)
-    intent = classify_intent(text)
+    action_name = None
+    action_status = None
+    action_reason = None
+    action_item = None
+    action_order = None
+    allowed_next_step = None
     is_roman_urdu = response_language == "roman_urdu"
     if not text:
         return {"reply": "Apna message bhejein, main aapke order mein madad karunga." if is_roman_urdu else "Send me a message and I'll help with your order.", "cart": [], "subtotal_pkr": 0}
@@ -85,6 +94,8 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
     session["preferences"] = merge_preferences(session.get("preferences"), text)
     branch = requested_branch if requested_branch in {"PECHS", "Gulshan-e-Iqbal"} else session.get("branch", "PECHS")
     cart = _normalize_cart(db, session.get("cart", []), branch)
+    if cart and not session.get("cart_intent_id"):
+        session["cart_intent_id"] = uuid4().hex
     removed_items = []
     if branch != session.get("branch", branch):
         retained = []
