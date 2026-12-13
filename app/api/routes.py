@@ -5,7 +5,7 @@ from pymongo import ReturnDocument
 from fastapi import APIRouter, HTTPException, Header
 from pydantic import BaseModel, Field
 from app.db.mongo import get_database
-from app.core.config import ADMIN_API_TOKEN, MENU_DATA_STATUS
+from app.core.config import ADMIN_API_TOKEN
 from app.services.chat_service import handle_chat, get_session, reset_session
 from app.services.menu_service import get_branch_price, get_menu_data_status
 
