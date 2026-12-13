@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from app.services.menu_service import find_menu_item, get_recommendation, get_branch_price
 from app.services.llm_service import grounded_menu_answer
 from app.services.recommendation_service import get_smart_pairing, merge_preferences
+from app.services.intent_service import classify_intent
 
 YES = {"yes", "y", "yeah", "yep", "yup", "haan", "han", "jee", "ji", "yes please", "haan please", "han please", "add it", "add kar do", "kar do"}
 NO = {"no", "n", "nope", "nahi", "nahin", "skip", "no thanks", "rehne do"}
@@ -69,6 +70,7 @@ def _normalize_cart(db, cart, branch):
 def handle_chat(db, session_id, message, requested_branch="PECHS", response_language="en"):
     text = message.strip()
     lower = _clean(text)
+    intent = classify_intent(text)
     is_roman_urdu = response_language == "roman_urdu"
     if not text:
         return {"reply": "Apna message bhejein, main aapke order mein madad karunga." if is_roman_urdu else "Send me a message and I'll help with your order.", "cart": [], "subtotal_pkr": 0}
@@ -155,7 +157,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         reply = "Yeh selection ab available nahi. Menu se dobara item choose karein." if is_roman_urdu else "That selection is no longer available. Please choose an item again."
     elif stage == "awaiting_item_selection" and not selected_item_override and (_is_yes(lower) or _is_no(lower)):
         reply = "Neeche diye gaye options mein se ek dish select karein." if is_roman_urdu else "Please choose one of the menu options shown below."
-    elif any(term in lower for term in ("show me our order", "show my order", "show order", "show cart", "review", "my cart", "cart dikhao", "cart mein kya", "cart me kya", "order dikhao", "order dikha")) or re.search(r"\b(?:what|whats|display|mera|mere|my)\b.*\b(?:cart|order)\b", lower):
+    elif intent["name"] == "view_cart" or any(term in lower for term in ("show me our order", "show my order", "show order", "show cart", "review", "my cart", "cart dikhao", "cart mein kya", "cart me kya", "order dikhao", "order dikha")) or re.search(r"\b(?:what|whats|display|mera|mere|my)\b.*\b(?:cart|order)\b", lower):
         reply = cart_review()
 
     elif any(term in lower for term in ("cancel all", "all items cancel", "all order item cancel", "clear cart", "empty cart", "sab cancel", "saray items cancel")):
@@ -180,7 +182,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         else:
             reply = "Yeh item current cart mein nahi mila." if is_roman_urdu else "I couldn't match that item in your current cart."
 
-    elif re.search(r"\b(?:set|make|change|quantity|qty|karo|kardo|kar do|total)\b", lower) and re.search(r"\b(?:[0-9]+|one|two|three|four|five|ek|aik|do|teen|char|paanch)\b", lower):
+    elif intent["name"] == "update_quantity" or (re.search(r"\b(?:set|make|change|quantity|qty|karo|kardo|kar do|total)\b", lower) and re.search(r"\b(?:[0-9]+|one|two|three|four|five|ek|aik|do|teen|char|paanch)\b", lower)):
         qty_match = re.search(r"\b([0-9]+)\b", lower)
         word_quantities = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ek": 1, "aik": 1, "do": 2, "teen": 3, "char": 4, "paanch": 5}
         quantity = int(qty_match.group(1)) if qty_match else next((v for k, v in word_quantities.items() if re.search(r"\b" + k + r"\b", lower)), None)
@@ -198,7 +200,7 @@ def handle_chat(db, session_id, message, requested_branch="PECHS", response_lang
         else:
             reply = "Quantity update ke liye item ka naam aur quantity batayein." if is_roman_urdu else "Please specify which cart item and the quantity you'd like."
 
-    elif re.search(r"\b(cancel|cancellation)\b", lower):
+    elif intent["name"] == "cancel_order" or re.search(r"\b(cancel|cancellation)\b", lower):
         # Draft carts can be edited freely; the 5-minute limit applies only
         # after explicit order confirmation.
         cancel_match = re.search(r"\bcancel\s+(?:my\s+)?(.+)$", lower)
